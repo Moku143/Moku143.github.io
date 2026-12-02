@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>교수님 뺨 때리기</title>
+<style>
+:root{--bg:#1b1719;--ink:#e9dcc9;--dim:#a39486;--red:#a8483f;--line:#3a3033}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;overscroll-behavior:none}
+h1{font-size:22px;margin:0;letter-spacing:.02em}
+p{margin:0;text-align:center;max-width:560px}
+.sub{color:var(--dim);font-size:14px}
+canvas{width:min(96vw,960px,calc((100vh - 190px)*16/9));aspect-ratio:16/9;background:#2a2224;border-radius:6px;border:3px solid var(--line);display:block;cursor:pointer;image-rendering:pixelated}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-weight:700;padding:11px 24px;border-radius:6px;border:2px solid var(--ink);background:var(--red);color:var(--ink);cursor:pointer}
+button.ghost{background:none;color:var(--dim);border-color:var(--line);font-weight:500;padding:6px 12px;font-size:13px}
+button:active{transform:translateY(2px)}
+#result{font-size:17px;font-weight:700;min-height:1.6em;text-align:center}
+kbd{border:1px solid var(--dim);border-bottom-width:3px;border-radius:5px;padding:0 7px;font:inherit;font-weight:700;color:var(--ink)}
+</style>
+</head>
+<body>
+<h1>교수님 뺨 때리기</h1>
+<p class="sub">교수님이 잔소리를 한다. <b>그 박자 그대로 돌려준다.</b> <kbd>Space</kbd> 또는 화면 아무 데나 누른다.</p>
+<canvas id="cv" width="640" height="360" aria-label="교수님 연구실"></canvas>
+<div id="result" aria-live="polite">소리를 켜고 시작하세요</div>
+<div class="row">
+  <button id="go" type="button">시작</button>
+  <button class="ghost" id="early" type="button">박자가 늦게 들려요 (−20ms)</button>
+  <span class="sub" id="off">보정 0ms</span>
+  <button class="ghost" id="late" type="button">박자가 빨리 들려요 (+20ms)</button>
+</div>
+<script>
+const cv = document.getElementById('cv'), g = cv.getContext('2d'), $ = id => document.getElementById(id);
+// 노래를 재서 얻은 값: 110 BPM, 첫 박은 파일 시작 0.123초 뒤
+const B = 60/109.996, SONG_OFFSET = 0.1227;
+// 노래를 분석해서 뽑은 채보: 마디마다 뒤쪽 두 박에서 멜로디와 박수가 실제로 세게 들어오는 자리. 노래의 첫 마디는 예비 박.
+const SONG = [[1.0, 1.5], [0.5, 1.0], [0.5, 1.5], [0.5, 1.5], [1.0, 1.5], [0.5, 1.5], [0.5], [0.0, 0.5], [1.0, 1.5], [0.0, 0.5], [0.0, 1.0, 1.5], [0.0, 0.5], [0.0, 1.0, 1.5], [0.0, 0.5, 1.0], [0.5, 1.0, 1.5], [0.0, 1.0], [1.0, 1.5], [0.0, 1.5], [0.5], [0.0, 0.5, 1.5], [0.0, 1.0], [0.0, 0.5, 1.0, 1.5], [0.0, 0.5, 1.0], [0.0, 0.5, 1.5], [0.0, 1.0], [0.0, 0.5, 1.5], [0.0, 1.0]];
+const WORDS = ['자네,','이게 논문인가','다시 써오게','내가 유학 때는','주말엔 뭐 하나','졸업은…','응?','한 학기 더','근거가 뭔가','메일 봤나','어허','에헴'];
+const IMG = {}; for (const n of ['p1','p2','p3','p4','p5','p6','h1','h2','h3']){ IMG[n] = new Image(); IMG[n].src = 'art/' + n + '.png'; } IMG.bg = new Image(); IMG.bg.src = 'art/bg.jpg';
+let AC = null, master, bus = null, songBuf = null, songTried = false, t0 = 0, playing = false, calib = 0, notes = [], cues = [], nextBar = 0, fx = [], score = null, lastJudge = null, done = false, loading = false;
+let swell = 0, word = '', wordAt = -9999, nagAt = -9999, swingAt = -9999, swingHit = 0, endPts = 0;
+
+function tone(t, f, d, v, type, slide){ const o = AC.createOscillator(), a = AC.createGain(); o.type = type||'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t+d); a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(0.0001, t+d); o.connect(a); a.connect(bus); o.start(t); o.stop(t+d+0.02); }
+function noise(t, d, v, hp){ const n = AC.sampleRate*d|0, b = AC.createBuffer(1, n, AC.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = (Math.random()*2-1)*(1-i/n); const s = AC.createBufferSource(), a = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp||3000; s.buffer = b; a.gain.value = v; s.connect(f); f.connect(a); a.connect(bus); s.start(t); }
+const nag = t => { tone(t, 170, 0.14, 0.3, 'sawtooth', 120); tone(t, 340, 0.12, 0.13, 'square', 260); };                    // 잔소리 한 마디
+const slap = (t, q) => { if (q === 2){ noise(t, 0.09, 0.8, 1400); tone(t, 240, 0.1, 0.4, 'sine', 80); tone(t+0.02, 1200, 0.12, 0.14, 'triangle', 1900); } else if (q === 1){ noise(t, 0.07, 0.5, 900); tone(t, 200, 0.09, 0.25, 'sine', 90); } else noise(t, 0.05, 0.14, 400); };
+const BASS = [98, 98, 131, 110, 98, 147, 131, 110];
+function scheduleBar(i){
+  const bt = t0 + i*4*B, k = SONG[i-1];
+  if (!songBuf){ for (let b = 0; b < 4; b++){ tone(bt + b*B, 130, 0.16, 0.5, 'sine', 45); noise(bt + b*B + B/2, 0.04, 0.08, 7000); } tone(bt, BASS[i % 8], B*1.8, 0.16, 'triangle'); }   // 노래를 못 불러왔을 때만 임시 반주
+  if (i === 0){ for (let b = 0; b < 4; b++) tone(bt + b*B, b === 3 ? 990 : 660, 0.07, 0.16, 'square'); return; }
+  if (!k) return;
+  for (const o of k){ nag(bt + o*B); cues.push(bt + o*B); notes.push({t: bt + (o+2)*B, hit: false, q: null}); }
+}
+async function loadSong(){
+  if (songBuf || songTried) return; songTried = true;
+  try { const r = await fetch('song.mp3'); if (!r.ok) throw 0; songBuf = await AC.decodeAudioData(await r.arrayBuffer()); } catch (e) { songBuf = null; }
+}
+async function start(){
+  if (loading) return;
+  if (!AC){ AC = new (window.AudioContext||window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.85; master.connect(AC.destination); }
+  AC.resume(); if (bus) bus.gain.value = 0; playing = false;
+  if (!songTried){ loading = true; $('result').textContent = '노래를 불러오는 중…'; await loadSong(); loading = false; }
+  bus = AC.createGain(); bus.connect(master);
+  const ts = AC.currentTime + 0.3; t0 = ts + (songBuf ? SONG_OFFSET : 0);
+  if (songBuf){ const s = AC.createBufferSource(), a = AC.createGain(); s.buffer = songBuf; a.gain.value = 0.8; s.connect(a); a.connect(bus); s.start(ts); }
+  nextBar = 0; notes = []; cues = []; fx = []; done = false; playing = true; lastJudge = null; swell = 0; swingAt = nagAt = wordAt = -9999;
+  score = {perfect: 0, good: 0, miss: 0, combo: 0, best: 0}; $('result').textContent = '잔소리를 듣고, 그대로!'; $('go').textContent = '다시';
+}
+const now = () => AC.currentTime - (AC.outputLatency || AC.baseLatency || 0) - calib/1000;   // 귀에 들리는 시각
+function hit(){
+  if (!playing) return; const t = now(), pn = performance.now(); swingAt = pn; swingHit = 0;
+  let best = null, bd = 9; for (const n of notes){ if (n.hit) continue; const d = Math.abs(n.t - t); if (d < bd){ bd = d; best = n; } }
+  if (!best || bd > 0.2){ slap(AC.currentTime, 0); lastJudge = {text: '헛손질', c: '#a39486', at: pn}; score.combo = 0; return; }
+  best.hit = true; const q = bd <= 0.055 ? 2 : bd <= 0.115 ? 1 : 0; best.q = q; slap(AC.currentTime, q); swingHit = q;
+  if (q === 2) score.perfect++; else if (q === 1) score.good++; else score.miss++;
+  score.combo = q ? score.combo + 1 : 0; score.best = Math.max(score.best, score.combo);
+  const early = best.t - t > 0;
+  lastJudge = {text: q === 2 ? '짝!' : q === 1 ? (early ? '조금 빨라' : '조금 늦어') : (early ? '너무 빨라' : '너무 늦어'), c: q === 2 ? '#e0685c' : q === 1 ? '#9db37f' : '#a39486', at: pn};
+  if (q){ fx.push({at: pn, q, a: Math.random()*6.28}); swell = Math.min(1, swell + (q === 2 ? 0.017 : 0.009)); }
+}
+function finish(){
+  playing = false; done = true; const n = notes.length, pts = Math.round((score.perfect + score.good*0.6)/n*100); endPts = pts;
+  $('result').textContent = `${pts}점 · 짝! ${score.perfect} · 찰싹 ${score.good} · 놓침 ${score.miss} · 최대 ${score.best}연속 — ` + (pts >= 90 ? '…라는 상상을 했다. "네, 교수님. 다시 써오겠습니다."' : pts >= 70 ? '상상 속에서도 졸업이 걱정됐다' : '상상 속에서조차 고개를 숙였다');
+}
+function rr(x, y, w, h, r){ g.beginPath(); g.moveTo(x+r, y); g.arcTo(x+w, y, x+w, y+h, r); g.arcTo(x+w, y+h, x, y+h, r); g.arcTo(x, y+h, x, y, r); g.arcTo(x, y, x+w, y, r); g.closePath(); }
+function frame(){
+  const W = 960, H = 540, pn = performance.now();
+  g.setTransform(cv.width/W, 0, 0, cv.height/H, 0, 0); g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H);
+  if (IMG.bg.complete && IMG.bg.naturalWidth) g.drawImage(IMG.bg, 0, 0, W, H);
+  g.fillStyle = 'rgba(20,14,16,.28)'; g.fillRect(0, 0, W, H);                                   // 인물이 잘 보이게 배경을 살짝 누른다
+  let t = 0, beat = 0; if (AC && (playing || done)){ t = now(); beat = (t - t0)/B; }
+  if (playing){
+    while (nextBar <= SONG.length + 1 && t0 + nextBar*4*B < AC.currentTime + 0.3){ scheduleBar(nextBar); nextBar++; }
+    for (const n of notes) if (!n.hit && t - n.t > 0.2){ n.hit = true; n.q = 0; score.miss++; score.combo = 0; lastJudge = {text: '놓쳤다', c: '#a39486', at: pn}; }
+    for (const c of cues) if (Math.abs(t - c) < 0.03 && pn - nagAt > 120){ nagAt = pn; word = WORDS[Math.floor(c*7.3) % WORDS.length]; wordAt = pn; }
+    if (t > t0 + (SONG.length + 1)*4*B + 1.2) finish();
+  }
+  const pulse = playing ? Math.max(0, 1 - (beat % 1)*3) : 0, sw = pn - swingAt, hitNow = swingHit > 0 && sw < 190, nagNow = pn - nagAt < 150;
+  // 교수님: 맞는 순간 > 잔소리 > 부은 정도에 따른 기본 표정
+  let f = swell < 0.3 ? 'p1' : swell < 0.65 ? 'p4' : 'p5'; if (done) f = endPts >= 70 ? 'p6' : f;
+  if (hitNow) f = 'p3'; else if (nagNow && swell < 0.3) f = 'p2';
+  const S = 453, sq = pulse*8 + (nagNow ? 10 : 0), px = 520 - S/2 - (hitNow ? 40*(1 - sw/190) : 0), py = 100 + sq;
+  if (IMG[f].complete) g.drawImage(IMG[f], Math.round(px), Math.round(py), S, S - sq + 4);
+  // 말풍선
+  if (word && pn - wordAt < 430 && playing){ g.globalAlpha = Math.min(1, (1 - (pn - wordAt)/430)*2.4); g.font = '800 26px system-ui'; const tw = Math.max(110, g.measureText(word).width + 44);
+    g.fillStyle = '#e9dcc9'; g.strokeStyle = '#231b1d'; g.lineWidth = 4; rr(350 - tw, 96, tw, 62, 10); g.fill(); g.stroke(); g.beginPath(); g.moveTo(322, 156); g.lineTo(362, 186); g.lineTo(296, 156); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#231b1d'; g.textAlign = 'center'; g.fillText(word, 350 - tw/2, 137); g.globalAlpha = 1; }
+  // 내 손: 대기 → 휘두르기 → 닿은 손
+  const HW = 362, HH = 372; let hf = 'h1', hx = 700 + pulse*6, hy = 150 - pulse*6;
+  if (sw < 60){ hf = 'h2'; hx = 720 - (sw/60)*40; hy = 150; } else if (sw < 220){ hf = swingHit ? 'h3' : 'h2'; hx = swingHit ? 672 : 660; hy = 150; } else if (sw < 320){ const q = (sw - 220)/100; hx = 672 + q*28; hy = 150; }
+  const hi = IMG[hf]; if (hi.complete && hi.naturalWidth){ g.drawImage(hi, Math.round(hx), Math.round(hy), HW, HH); if (hx + HW < W) g.drawImage(hi, hi.naturalWidth - 14, 0, 3, hi.naturalHeight, Math.round(hx) + HW - 16, Math.round(hy), W - hx - HW + 20, HH); }   // 팔이 화면 끝까지 이어지게
+  // 맞는 순간의 충격선
+  fx = fx.filter(e => pn - e.at < 360); for (const e of fx){ const q = (pn - e.at)/360; g.strokeStyle = e.q === 2 ? '#f0e2c4' : '#9db37f'; g.lineWidth = 7*(1 - q);
+    for (let i = 0; i < (e.q === 2 ? 9 : 5); i++){ const a = e.a + i*0.7, r1 = 46 + q*60, r2 = r1 + 26 + (e.q === 2 ? 26 : 0); g.beginPath(); g.moveTo(676 + Math.cos(a)*r1, 340 + Math.sin(a)*r1); g.lineTo(676 + Math.cos(a)*r2, 340 + Math.sin(a)*r2); g.stroke(); } }
+  // 박자 길
+  g.fillStyle = 'rgba(27,20,22,.86)'; g.strokeStyle = '#e9dcc9'; g.lineWidth = 3; rr(280, 446, 400, 82, 8); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(233,220,201,.3)'; g.lineWidth = 4; g.beginPath(); g.moveTo(310, 476); g.lineTo(650, 476); g.stroke();
+  g.fillStyle = '#a39486'; g.beginPath(); g.arc(320, 476, 10, 0, 7); g.fill(); g.strokeStyle = '#e0685c'; g.lineWidth = 5; g.beginPath(); g.arc(620, 476, 15 + pulse*3, 0, 7); g.stroke();
+  for (const c of cues){ const x = 320 + (t - c)/B*150; if (x >= 320 && x < 650){ g.fillStyle = '#e9dcc9'; g.beginPath(); g.arc(x, 476, 9, 0, 7); g.fill(); } }
+  const bi = Math.floor(((beat % 4) + 4) % 4);
+  for (let i = 0; i < 4; i++){ g.beginPath(); g.arc(405 + i*50, 510, i === bi && playing ? 9 + pulse*3 : 6, 0, 7); g.fillStyle = i === bi && playing ? (i < 2 ? '#e9dcc9' : '#e0685c') : 'rgba(233,220,201,.22)'; g.fill(); }
+  g.textAlign = 'center';
+  if (lastJudge && pn - lastJudge.at < 600){ const q = (pn - lastJudge.at)/600; g.globalAlpha = 1 - q; g.font = '900 58px system-ui'; g.lineWidth = 8; g.strokeStyle = '#231b1d'; g.strokeText(lastJudge.text, 180, 300 - q*24); g.fillStyle = lastJudge.c; g.fillText(lastJudge.text, 180, 300 - q*24); g.globalAlpha = 1; }
+  if (score && (playing || done) && score.combo > 1){ g.textAlign = 'left'; g.font = '800 24px system-ui'; g.lineWidth = 6; g.strokeStyle = '#231b1d'; g.strokeText(score.combo + '연속', 30, 46); g.fillStyle = '#e9dcc9'; g.fillText(score.combo + '연속', 30, 46); g.textAlign = 'center'; }
+  if (!playing && !done){ g.font = '700 24px system-ui'; g.lineWidth = 6; g.strokeStyle = '#231b1d'; g.strokeText('시작을 누르면 네 박 세고 들어갑니다', 480, 52); g.fillStyle = '#e9dcc9'; g.fillText('시작을 누르면 네 박 세고 들어갑니다', 480, 52); }
+  requestAnimationFrame(frame);
+}
+$('go').addEventListener('click', start);
+addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); hit(); });   // 화면 어디를 눌러도 때린다(휴대폰용)
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyJ' || e.code === 'KeyF'){ if (e.repeat) return; e.preventDefault(); if (!playing && e.code === 'Enter') start(); else hit(); } });
+const setOff = d => { calib += d; $('off').textContent = '보정 ' + (calib > 0 ? '+' : '') + calib + 'ms'; };
+$('early').addEventListener('click', () => setOff(-20)); $('late').addEventListener('click', () => setOff(20));
+frame();
+</script>
+</body>
+</html>
