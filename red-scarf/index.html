@@ -44,11 +44,11 @@ i.ic.l{width:32px;height:32px;background-size:auto 32px}
 #boss{position:absolute;left:60px;right:60px;top:118px;height:20px;display:none;background:#0f0b13e0;border:1px solid var(--gold2);box-shadow:inset 0 0 0 1px #0b080e}
 #boss b{position:absolute;left:2px;top:2px;bottom:2px;background:linear-gradient(#d04b55,#6b1920)}
 #boss span{position:absolute;inset:0;text-align:center;font-size:13px;line-height:18px;text-shadow:0 1px 0 #000}
-#retry{position:absolute;left:50%;top:146px;transform:translateX(-50%);display:none;font-size:15px;padding:6px 14px}
+#retry{position:absolute;left:50%;top:150px;transform:translateX(-50%);display:none;font-size:15px;padding:6px 14px}
 #msg{position:absolute;left:0;right:0;top:210px;text-align:center;font-size:32px;color:var(--gold);text-shadow:0 3px 0 #000,0 0 22px #000;opacity:0;transition:opacity .25s;pointer-events:none;letter-spacing:5px}
 #msg small{display:block;font-size:14px;color:var(--bone);letter-spacing:1px;margin-top:8px}
-#party{position:absolute;left:8px;bottom:8px;display:flex;gap:5px}
-#party .sl{width:62px;height:62px;cursor:pointer}
+#party{position:absolute;left:6px;bottom:8px;display:flex;gap:3px}
+#party .sl{width:50px;height:50px;cursor:pointer}
 #party .sl .sp{left:-26px;top:-40px}
 #party .hp{position:absolute;left:0;right:0;bottom:0;height:5px;background:#0b080e}
 #party .hp b{display:block;height:100%;background:var(--ok)}
@@ -56,7 +56,8 @@ i.ic.l{width:32px;height:32px;background-size:auto 32px}
 #party .sl.dead{filter:grayscale(1) brightness(.5)}
 #party .sl.rdy::after{content:"";position:absolute;right:1px;top:1px;width:7px;height:7px;background:#b79cff;box-shadow:0 0 6px #b79cff}
 #party .sl.empty{opacity:.5}
-#party .sl.empty::before{content:"+";position:absolute;inset:0;text-align:center;line-height:46px;font-size:22px;color:var(--gold2)}
+#party .sl.lock{opacity:.45;filter:grayscale(1)}#party .sl.lock span{position:absolute;inset:0;text-align:center;line-height:36px;font-size:11px;color:var(--dim)}#party .sl.lock span::before{content:"1-"}
+#party .sl.empty::before{content:"+";position:absolute;inset:0;text-align:center;line-height:34px;font-size:22px;color:var(--gold2)}
 #bFury{position:absolute;right:8px;bottom:6px;width:92px;height:92px;cursor:pointer}
 #bFury u{position:absolute;inset:11px;border-radius:50%;overflow:hidden;background:#0d0a11}
 #bFury u b{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#c45a3d,#5a1d1d);transition:height .2s}
@@ -126,7 +127,7 @@ i.ic.l{width:32px;height:32px;background-size:auto 32px}
 #nav button{flex:1;font:inherit;font-size:16px;color:var(--dim);background:none;border:none;border-right:1px solid #0b080e;cursor:pointer;position:relative}
 #nav button.on{color:var(--gold);background:linear-gradient(#3a2b45,#1d1524)}
 #nav button.on::before{content:"";position:absolute;left:0;right:0;top:-2px;height:3px;background:var(--gold)}
-#nav .dot{right:22px;top:12px}
+#nav .dot{right:30px;top:12px}
 /* 창 */
 #pop{position:absolute;inset:0;background:#07050ad8;display:none;align-items:center;justify-content:center;z-index:9}
 #pop .box{width:440px;max-height:880px;padding:8px 10px;text-align:center}
@@ -160,7 +161,7 @@ table.rt td{border:1px solid var(--line);padding:4px 12px}
   </div>
   <div id="quest"></div>
   <div id="body"></div>
-  <div id="nav"><button data-t="unit">용병</button><button data-t="form">편성</button><button data-t="gear">장비</button><button data-t="relic">유물</button><button data-t="hire">고용</button></div>
+  <div id="nav"><button data-t="unit">용병</button><button data-t="gear">장비</button><button data-t="relic">유물</button><button data-t="hire">고용</button></div>
   <div id="pop"><div class="box pn"></div></div>
 </div></div>
 <script src="game.js"></script>
