@@ -86,6 +86,14 @@ i.ic.l{width:32px;height:32px;background-size:auto 32px}
 .pgb{display:block;height:4px;background:#0b080e;margin-top:4px}.pgb b{display:block;height:100%;background:var(--gold)}
 .rw{color:var(--gold)!important;margin-left:8px}
 .bdg{position:absolute;left:8px;top:6px;min-width:18px;height:18px;line-height:16px;font-size:12px;font-style:normal;text-align:center;background:#d8404a;color:#fff;border:1px solid #1a0a0d}
+.sec{font-size:13px;color:var(--gold);margin:8px 2px 5px;letter-spacing:1px}.sec span{color:var(--dim);font-size:11px;letter-spacing:0;margin-left:6px}
+.gr{font-size:11px;border:1px solid var(--line);padding:0 4px;color:var(--dim)}
+.bt.tr{font-size:12px;padding:2px 4px;margin-left:2px}.bt.tr b{font-weight:normal}
+.tree{display:flex;gap:6px;text-align:left}.br{flex:1;min-width:0}.br h4{margin:4px 0;font-weight:normal;font-size:14px;text-align:center}
+.nd{background:#17111c;border:1px solid var(--line);padding:5px 6px;margin-bottom:5px;min-height:66px;opacity:.55;position:relative}
+.nd b{font-weight:normal;font-size:13px;display:block;color:var(--bone)}.nd span{font-size:11px;color:var(--dim);line-height:1.35;display:block}.nd em{font-style:normal;font-size:10px;color:#e0a070}
+.nd.can{opacity:1;border-color:var(--gold);cursor:pointer;animation:hn2 .7s infinite alternate}.nd.on{opacity:1;background:#2c2136}.nd.wait{opacity:.8;border-style:dashed}
+@keyframes hn2{to{background:#3a2b1a}}
 /* 편성 */
 #formwrap{display:flex;gap:10px}
 #grid{display:grid;grid-template-columns:repeat(3,78px);grid-template-rows:repeat(4,58px);gap:4px}
@@ -127,7 +135,7 @@ i.ic.l{width:32px;height:32px;background-size:auto 32px}
 #nav .dot{right:30px;top:12px}
 /* 창 */
 #pop{position:absolute;inset:0;background:#07050ad8;display:none;align-items:center;justify-content:center;z-index:9}
-#pop .box{width:440px;max-height:880px;padding:8px 10px;text-align:center}
+#pop .box{width:500px;max-height:880px;padding:8px 10px;text-align:center}
 #pop h3{margin:0 0 8px;font-weight:normal;font-size:20px;color:var(--gold);letter-spacing:3px}
 #pop p{font-size:14px;line-height:1.7;margin:8px 0;color:var(--bone)}
 #pop .big{width:128px;height:112px;margin:40px auto 50px;image-rendering:pixelated;transform:scale(2);transform-origin:50% 60%}
