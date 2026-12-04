@@ -1,6 +1,6 @@
 'use strict';
 // ───────── 데이터 (전부 우리 수치. 스테이지·유물·용병은 표로 분리, 세이브에는 버전) ─────────
-const VER = 5, KEY = 'redscarf-proto-v5';
+const VER = 6, KEY = 'redscarf-proto-v6';
 const CW = 128, CH = 112, SC = 1.5, ATK_D = .34, SK_D = .44;
 const CLS = {
   sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:44, spd:150, hg:.05, ag:.045, melee:1, sk:'guard'},
@@ -23,6 +23,7 @@ const STG = { // n = (스테이지-1)*10 + 웨이브. 스테이지가 오를수�
   at: n => 1 + (n - 1)*.04, gold: n => { const st = Math.ceil(n/10), w = (n - 1) % 10; return 22*Math.pow(st, 1.2)*(1 + .1*w); },
   bossTime: 30,
 };
+const tapDmg = () => (Math.pow(S.tap, 1.3)*2 + 5)*(1 + rel(0)/100), tapCost = () => Math.round(Math.pow(S.tap*7, 1.45));
 const lvCost = lv => Math.round(Math.pow(lv*6.5, 1.25));
 const RELIC = [
   {n:'녹슨 종', d:'모든 용병 공격력', per:10, u:'%'},
@@ -61,7 +62,7 @@ const NAMES = ['라일라','에덴','모르간','세실','빈센트','이졸데'
 
 // ───────── 저장 ─────────
 let S;
-function fresh(){ const s = {v:VER, gold:0, gem:300, soul:0, step:1, best:0, auto:true, speed:1, snd:true, nid:1, units:[], relic:[0,0,0,0,0,0,0,0], rebirth:0, rate:0, t:Date.now(), mul:1, q:0, top:0, c:{lv:0, hire:0, fury:0, macro:0, relic:0}, inv:[], iid:1};
+function fresh(){ const s = {v:VER, gold:0, gem:300, soul:0, step:1, best:0, auto:true, speed:1, snd:true, nid:1, units:[], relic:[0,0,0,0,0,0,0,0], rebirth:0, rate:0, t:Date.now(), mul:1, q:0, top:0, c:{lv:0, hire:0, fury:0, macro:0, relic:0, tap:0}, inv:[], iid:1, tap:1};
   addUnit(s, 'sword', 1, [2,1]); addUnit(s, 'mage', 1, [0,2]); return s; }
 function addUnit(s, cls, star, pos){ const used = s.units.map(u => u.name), free = NAMES.filter(n => !used.includes(n));
   const u = {id:s.nid++, cls, star, lv:1, name:free[Math.floor(Math.random()*free.length)] || '용병', pos:pos || null,
@@ -126,8 +127,8 @@ function decide(e){ // 매크로: 위에서부터 조건이 맞고 쓸 수 있�
   return {t:pickTarget(e, 'near'), a:'at'}; }
 const covered = un => false && !!un && !!un.pos && S.units.some(o => o !== un && o.pos && o.pos[1] === un.pos[1] && o.pos[0] > un.pos[0] && (!B || B.ents.some(e => e.un === o && e.alive)));
 function setSt(e, st){ if (e.st !== st){ e.st = st; e.t = 0; } }
-function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1.1)*(src.side === 0 && furyT > 0 ? 1.3 : 1), crit = src.side === 0 && src.un && Math.random()*100 < stats(src.un).cr; if (crit) d *= 1.8; if (t.guard > 0) d *= .5; if (t.side === 0 && covered(t.un)) d *= .7; d = Math.max(1, Math.round(d));
-  t.hp -= d; t.hitT = .18; if (t.side === 1 && !t.boss){ t.u += 5; } if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); } fx.push({k:'num', u:t.u, v:t.v, y:0, t:0, s:crit ? d + '!' : '' + d, c:t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u, v:t.v, t:0});
+function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1.1)*(src.side === 0 && furyT > 0 ? 1.3 : 1), crit = src.side === 0 && (src.un ? Math.random()*100 < stats(src.un).cr : Math.random() < .08); if (crit) d *= 1.8; if (t.guard > 0) d *= .5; if (t.side === 0 && covered(t.un)) d *= .7; d = Math.max(1, Math.round(d));
+  t.hp -= d; t.hitT = .18; if (t.side === 1 && !t.boss){ t.u += 5; } if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); } fx.push({k:'num', u:t.u, v:t.v, y:0, t:0, s:crit ? d + '!' : '' + d, c:src.tap ? '#ffb86a' : t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u, v:t.v, t:0});
   if (t.hp <= 0){ t.hp = 0; t.alive = false; t.rt = RESPAWN; setSt(t, 'die'); snd('die');
     if (t.side === 1){ B.kills++; const it = dropItem(B.n, t.boss); if (it){ fx.push({k:'num', u:t.u, v:t.v, t:-.15, s:eqName(it), c:RAR[it.r][1]}); snd('coin'); } fury = Math.min(100, fury + (t.boss ? 50 : 14)); combo++; comboT = 2.2; stop = Math.max(stop, t.boss ? .25 : .035); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#f4e6c8', r:30}); const g = STG.gold(B.n)*(t.boss ? 12 : 1)*(1 + rel(2)/100); gain(g); for (let i = 0; i < (t.boss ? 10 : 3); i++) fx.push({k:'coin', u:t.u, v:t.v, t:-i*.05, dx:rnd(-30, 30), dy:rnd(-50, -20)}); if (t.boss){ shake = .6; flash = .5; } } }
   else if (t.st !== 'atk' && t.st !== 'sk' && !t.boss) setSt(t, 'hit'); }
@@ -222,6 +223,7 @@ const ico = (k, l) => '<i class="ic' + (l ? ' l' : '') + '" style="background-po
 // 임무: 다음에 할 일을 알려 주고 보상을 준다
 const Q = [
   {t:'용병을 3번 강화하기', n:3, v:() => S.c.lv, r:['gem', 50], go:'unit'},
+  {t:'전투 화면을 20번 눌러 공격하기', n:20, v:() => S.c.tap, r:['gold', 150]},
   {t:'새 용병 고용하기', n:1, v:() => S.c.hire, r:['gem', 50], go:'hire'},
   {t:'용병 4명 모으기', n:4, v:() => S.units.length, r:['gem', 50], go:'hire'},
   {t:'1-5 돌파하기', n:5, v:() => S.top, r:['gold', 300], go:'unit'},
@@ -260,6 +262,7 @@ function tick(){ $('gold').textContent = fmt(S.gold); $('gem').textContent = fmt
   document.querySelectorAll('[data-cost]').forEach(b => b.disabled = S[b.dataset.cur || 'gold'] < +b.dataset.cost); }
 function ui(){ hud(); const b = $('body'); document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x.dataset.t === tab)); let h = '';
   if (tab === 'unit'){ const sq0 = squad(); h += '<div class="bar"><span class="t">출전 ' + sq0.length + '/' + DEPLOY() + ' · 보유 ' + S.units.length + '/8</span><div class="seg">' + [[1, '×1'], [10, '×10'], [0, '최대']].map(m => '<button class="bt' + (S.mul === m[0] ? ' on' : '') + '" onclick="setMul(' + m[0] + ')">' + m[1] + '</button>').join('') + '</div><button class="bt g" id="upAll" onclick="upAll()">전체 강화</button></div>';
+    h += '<div class="card" style="cursor:default"><i class="ic l" style="background-position:-352px 0;margin:0 14px"></i><div class="inf"><b>단장의 일격</b> <em>Lv.' + S.tap + '</em><br><span>전투 화면을 누르면 몬스터를 직접 공격합니다</span><br><span>한 번에 ' + tapDmg().toFixed(0) + ' 피해</span></div><button class="bt up" data-cost="' + tapCost() + '" onclick="tapUp()">강화<small>' + ico('gold') + fmt(tapCost()) + '</small></button></div>';
     const sq = squad(); for (const u of S.units.slice().sort((a, b) => sq.includes(b) - sq.includes(a) || power(b) - power(a))){ const s = stats(u);
       h += '<div class="card' + (sq.includes(u) ? '' : ' out') + '" onclick="detail(' + u.id + ')"><div class="sl">' + por(u.cls) + '</div><div class="inf"><b>' + u.name + '</b> ' + stars(u.star) + '<br><span>' + CLS[u.cls].n + '</span> <em>Lv.' + u.lv + '</em> <span>· ' + posName(u) + '</span><br><span>체력 ' + s.hp + ' · 공격 ' + s.at.toFixed(1) + '</span></div><button class="bt up" data-up="' + u.id + '" onclick="event.stopPropagation()"></button></div>'; }
     h += '<div class="note">강한 순서로 ' + DEPLOY() + '명이 자동 출전합니다(진행할수록 최대 8명까지 늘어납니다). 쓰러져도 ' + RESPAWN + '초 뒤 다시 나옵니다. 누르면 능력치·장비를 볼 수 있고, 강화 버튼은 길게 누르면 계속 올라갑니다.</div>'; }
@@ -323,10 +326,13 @@ const soulGain = () => Math.floor((3 + Math.floor(S.best/5)*2)*(1 + rel(7)/100))
 function pop(h){ const p = $('pop'); p.firstElementChild.innerHTML = h; p.style.display = 'flex'; } window.shut = () => $('pop').style.display = 'none';
 $('pop').addEventListener('click', e => { if (e.target.id === 'pop') shut(); });
 window.askRebirth = () => pop('<h3>환생</h3><p>혼석 <b style="color:var(--gold)">' + soulGain() + '</b>개를 얻고<br>금화·용병 레벨·진행 단계가 처음으로 돌아갑니다.<br><span style="color:var(--dim)">용병·성급·유물·혼정은 그대로입니다.</span></p><div class="row2"><button class="bt r" onclick="rebirth()">환생한다</button><button class="bt" onclick="shut()">취소</button></div>');
-window.rebirth = () => { S.soul += soulGain(); S.rebirth++; S.gold = 0; S.best = 0; S.units.forEach(u => u.lv = 1); S.step = 1 + rel(5); S.auto = true; hold = 0; shut(); flash = 1; snd('win'); B = null; startStep(S.step); tab = 'relic'; save(); ui(); say('환생', '유물을 강화해 더 깊이 내려가세요'); };
+window.rebirth = () => { S.soul += soulGain(); S.rebirth++; S.gold = 0; S.best = 0; S.tap = 1; S.units.forEach(u => u.lv = 1); S.step = 1 + rel(5); S.auto = true; hold = 0; shut(); flash = 1; snd('win'); B = null; startStep(S.step); tab = 'relic'; save(); ui(); say('환생', '유물을 강화해 더 깊이 내려가세요'); };
 window.hire = () => { if (S.gem < HIRE_COST || S.units.length >= 8) return; S.gem -= HIRE_COST; S.c.hire++; let r = Math.random()*100, star = 1; for (const [s, p] of RATES){ if (r < p){ star = s; break; } r -= p; }
   const cls = Math.random() < .5 ? 'sword' : 'mage', u = addUnit(S, cls, star, null); snd(star === 3 ? 'win' : 'up'); save(); reform(); ui();
   pop('<h3>용병 합류</h3><div style="display:flex;justify-content:center;align-items:flex-end;gap:6px;margin:6px 0"><div class="sl" style="width:176px;height:176px">' + por(cls) + '</div><div style="width:96px;height:150px;position:relative"><i class="sp" style="background-image:url(s/' + CLS[cls].img + '.png);left:-14px;top:22px;transform:scale(1.5);transform-origin:46px 108px"></i></div></div><p>' + stars(star) + '<br><span style="font-size:18px">' + u.name + '</span><br><span style="color:var(--dim)">' + CLS[cls].n + ' · 능력 ' + Math.round(STAR[star]*100) + '% · ' + (squad().includes(u) ? '바로 출전합니다' : '출전 자리가 차서 대기합니다') + '</span></p><div class="row2">' + (S.gem >= HIRE_COST && S.units.length < 8 ? '<button class="bt" onclick="hire()">한 번 더 ' + HIRE_COST + '</button>' : '') + '<button class="bt g" onclick="shut()">확인</button></div>'); };
+function tapHit(){ if (!B || B.phase !== 'fight') return; const m = B.ents.find(e => e.side === 1 && e.alive); if (!m || Math.hypot(m.u - m.hu, m.v - m.hv) > 60) return; S.c.tap++; fury = Math.min(100, fury + .6); hurt({at:tapDmg(), side:0, tap:1}, m, 1); fx.push({k:'slash', u:m.u + rnd(-14, 14), v:m.v + rnd(-10, 10), t:0}); snd('hit'); }
+document.getElementById('cv').addEventListener('pointerdown', tapHit);
+window.tapUp = () => { const c = tapCost(); if (S.gold < c) return; S.gold -= c; S.tap++; snd('up'); save(); ui(); };
 window.furyGo = () => { if (fury < 100 || !B || B.phase !== 'fight') return; fury = 0; furyT = 6; S.c.fury++; flash = .35; shake = .3; snd('win'); say('총공격', ''); for (const e of B.ents) if (e.side === 0 && e.alive){ e.cd = 0; e.aT = 0; fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#ffcf7a', r:40}); } };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { tab = b.dataset.t; pickU = null; ui(); });
 $('bAuto').onclick = () => { S.auto = !S.auto; if (B && B.phase === 'gap' && B.keep) B.next = S.auto && hold <= 0 ? B.n + 1 : B.n; save(); tick(); };
