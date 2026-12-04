@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>붉은 목도리 용병단 — 1스테이지 프로토타입</title>
+<style>
+@font-face{font-family:Galmuri11;src:url(s/Galmuri11.woff2) format("woff2");font-display:swap}
+:root{--ink:#0f0b13;--pan:#1a1420;--pan2:#241b2c;--line:#4a3a52;--gold:#c2a363;--gold2:#8a6f3c;--bone:#e8decf;--dim:#9a8d9c;--red:#a8323a;--vio:#8f6fb8;--ok:#7fae6a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:#07050a;overflow:hidden;font-family:Galmuri11,"Galmuri11",ui-monospace,"Malgun Gothic",sans-serif;color:var(--bone)}
+#wrap{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center}
+#stage{width:540px;height:960px;position:relative;transform-origin:top center;background:var(--ink);overflow:hidden}
+canvas#cv{position:absolute;left:0;top:0;width:540px;height:540px;image-rendering:pixelated;display:block}
+/* 전투 위 표시 */
+#hud{position:absolute;left:0;top:0;width:540px;height:540px;pointer-events:none}
+#hud>*{pointer-events:auto}
+.plate{background:linear-gradient(#2a2033,#17111c);border:1px solid var(--gold2);box-shadow:inset 0 0 0 1px #0b080e,inset 0 0 0 2px #3a2c44,0 2px 0 #050307}
+#top{position:absolute;left:8px;right:8px;top:8px;height:58px;padding:6px 10px}
+#top .nm{font-size:15px;color:var(--gold);letter-spacing:1px}
+#top .st{position:absolute;right:10px;top:6px;font-size:15px}
+#pips{position:absolute;left:10px;right:10px;bottom:8px;height:12px;display:flex;gap:3px}
+#pips i{flex:1;background:#0c090f;border:1px solid #3d2f47}
+#pips i.d{background:linear-gradient(#b99a5c,#6f5830);border-color:#d9c08a}
+#pips i.c{background:#5a2a33;border-color:var(--red);animation:pl 1s infinite}
+#pips i.b{flex:1.6}
+@keyframes pl{50%{background:#a8323a}}
+#res{position:absolute;left:8px;top:72px;display:flex;gap:6px;font-size:14px}
+#res div{padding:3px 9px 3px 26px;position:relative;min-width:84px}
+#res .ic{position:absolute;left:5px;top:3px}
+.ic{width:16px;height:16px;display:inline-block;background:url(s/icons.png) 0 0/auto 16px;image-rendering:pixelated;vertical-align:-3px}
+#btns{position:absolute;right:8px;top:72px;display:flex;gap:6px}
+.b{font:inherit;color:var(--bone);font-size:13px;padding:5px 10px;cursor:pointer;background:linear-gradient(#3a2b45,#221828);border:1px solid var(--gold2);box-shadow:inset 0 0 0 1px #0b080e,0 2px 0 #050307}
+.b:active{transform:translateY(2px);box-shadow:inset 0 0 0 1px #0b080e}
+.b.on{color:#1a1208;background:linear-gradient(#d8bd82,#9c7f45);border-color:#f0dcae}
+.b.red{background:linear-gradient(#8e2a33,#4d151b);border-color:#d9727a}
+.b[disabled]{opacity:.42;pointer-events:none}
+#boss{position:absolute;left:70px;right:70px;top:104px;height:22px;display:none}
+#boss b{position:absolute;left:2px;top:2px;bottom:2px;background:linear-gradient(#c7424c,#6b1920)}
+#boss span{position:absolute;inset:0;text-align:center;font-size:13px;line-height:20px;text-shadow:0 1px 0 #000}
+#msg{position:absolute;left:0;right:0;top:200px;text-align:center;font-size:30px;color:var(--gold);text-shadow:0 2px 0 #000,0 0 18px #000;opacity:0;transition:opacity .25s;pointer-events:none;letter-spacing:4px}
+#msg small{display:block;font-size:14px;color:var(--bone);letter-spacing:1px;margin-top:6px}
+/* 아래 메뉴 */
+#panel{position:absolute;left:0;top:540px;width:540px;height:420px;background:var(--pan);border-top:2px solid var(--gold2);box-shadow:inset 0 2px 0 #0b080e,inset 0 4px 0 #3a2c44}
+#tabs{display:flex;height:44px;padding:6px 6px 0;gap:4px}
+#tabs button{flex:1;font:inherit;font-size:15px;color:var(--dim);background:#120d17;border:1px solid var(--line);border-bottom:none;cursor:pointer}
+#tabs button.on{color:var(--gold);background:var(--pan2);border-color:var(--gold2);position:relative;top:1px}
+#body{position:absolute;left:6px;right:6px;top:44px;bottom:6px;background:var(--pan2);border:1px solid var(--gold2);overflow-y:auto;padding:8px}
+#body::-webkit-scrollbar{width:6px}#body::-webkit-scrollbar-thumb{background:var(--gold2)}
+.row{display:flex;align-items:center;gap:8px;padding:6px;margin-bottom:6px;background:#17111c;border:1px solid var(--line)}
+.row.sel{border-color:var(--gold)}
+.face{width:56px;height:56px;flex:none;background:#0c090f;border:1px solid var(--gold2);position:relative;overflow:hidden}
+.face i{position:absolute;left:-14px;top:-30px;width:128px;height:112px;background-size:auto;image-rendering:pixelated;transform:scale(1.5);transform-origin:46px 60px}
+.inf{flex:1;min-width:0;font-size:13px;line-height:1.5}
+.inf b{font-weight:normal;font-size:15px;color:var(--bone)}
+.inf em{font-style:normal;color:var(--gold)}
+.inf span{color:var(--dim)}
+.col{display:flex;flex-direction:column;gap:4px}
+.h{font-size:13px;color:var(--gold);margin:2px 2px 8px;letter-spacing:1px}
+.note{font-size:12px;color:var(--dim);line-height:1.6;margin:6px 2px}
+/* 편성 */
+#formwrap{display:flex;gap:10px}
+#grid{display:grid;grid-template-columns:repeat(3,74px);grid-template-rows:repeat(4,62px);gap:4px}
+#grid div{background:#120d17;border:1px dashed var(--line);position:relative;cursor:pointer;overflow:hidden}
+#grid div.has{border:1px solid var(--gold2);background:#1d1524}
+#grid div.pick{border-color:#f0dcae;box-shadow:inset 0 0 0 2px var(--gold)}
+#grid div i{position:absolute;left:-10px;top:-40px;width:128px;height:112px;image-rendering:pixelated}
+#grid div u{position:absolute;left:3px;bottom:1px;font-size:11px;text-decoration:none;color:var(--bone);text-shadow:0 1px 0 #000}
+#bench{flex:1}
+.chip{display:inline-block;font-size:13px;padding:5px 8px;margin:0 4px 4px 0;background:#17111c;border:1px solid var(--line);cursor:pointer}
+.chip.on{border-color:var(--gold);color:var(--gold)}
+.chip.out{opacity:.5}
+/* 매크로 */
+.rule{display:flex;align-items:center;gap:5px;margin-bottom:6px;font-size:13px}
+.rule b{width:20px;height:20px;line-height:18px;text-align:center;border:1px solid var(--gold2);color:var(--gold);font-weight:normal;flex:none}
+select{font:inherit;font-size:13px;color:var(--bone);background:#120d17;border:1px solid var(--line);padding:5px 3px;flex:1;min-width:0}
+/* 유물 */
+#rel{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rl{background:#17111c;border:1px solid var(--line);padding:6px;font-size:12px;line-height:1.5;position:relative;min-height:74px}
+.rl .ic{width:32px;height:32px;background-size:auto 32px;float:left;margin:0 6px 2px 0}
+.rl b{font-weight:normal;font-size:14px;color:var(--bone)}
+.rl span{color:var(--dim)}
+.rl .b{position:absolute;right:5px;bottom:5px;padding:3px 7px;font-size:12px}
+.rl em{font-style:normal;color:var(--gold)}
+/* 팝업 */
+#pop{position:absolute;inset:0;background:#07050acc;display:none;align-items:center;justify-content:center;z-index:9}
+#pop .box{width:400px;padding:18px;text-align:center;background:var(--pan2);border:1px solid var(--gold);box-shadow:inset 0 0 0 1px #0b080e,inset 0 0 0 3px #3a2c44,0 0 40px #000}
+#pop h3{margin:0 0 10px;font-weight:normal;font-size:20px;color:var(--gold);letter-spacing:3px}
+#pop p{font-size:14px;line-height:1.7;margin:8px 0;color:var(--bone)}
+#pop .big{width:128px;height:112px;margin:0 auto;image-rendering:pixelated;transform:scale(2);transform-origin:50% 60%;margin-top:36px;margin-bottom:46px}
+.star{color:var(--gold)}.s3{color:#e9c8ff;text-shadow:0 0 8px #b98be8}
+table.rt{margin:8px auto;border-collapse:collapse;font-size:13px}
+table.rt td{border:1px solid var(--line);padding:4px 12px}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="1080" height="1080"></canvas>
+  <div id="hud">
+    <div id="top" class="plate"><span class="nm">묘지 길</span><span class="st" id="stg">1-1</span><div id="pips"></div></div>
+    <div id="res"><div class="plate"><i class="ic" style="background-position:0 0"></i><span id="gold">0</span></div><div class="plate"><i class="ic" style="background-position:-16px 0"></i><span id="gem">0</span></div><div class="plate"><i class="ic" style="background-position:-32px 0"></i><span id="soul">0</span></div></div>
+    <div id="btns"><button class="b" id="bBoss">보스 도전</button><button class="b on" id="bAuto">자동 진행</button><button class="b" id="bSpd">×1</button><button class="b" id="bSnd">소리</button></div>
+    <div id="boss" class="plate"><b></b><span></span></div>
+    <div id="msg"></div>
+  </div>
+  <div id="panel">
+    <div id="tabs"><button data-t="unit" class="on">용병</button><button data-t="form">편성</button><button data-t="macro">매크로</button><button data-t="relic">유물</button><button data-t="hire">고용</button></div>
+    <div id="body"></div>
+  </div>
+  <div id="pop"><div class="box"></div></div>
+</div></div>
+<script src="game.js"></script>
+</body>
+</html>
