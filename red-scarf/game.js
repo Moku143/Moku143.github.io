@@ -1,6 +1,6 @@
 'use strict';
 // ───────── 데이터 (전부 우리 수치. 스테이지·유물·용병은 표로 분리, 세이브에는 버전) ─────────
-const VER = 9, KEY = 'redscarf-proto-v9';
+const VER = 10, KEY = 'redscarf-proto-v10';
 const CW = 128, CH = 112, SC = .625, ATK_D = .34, SK_D = .44, MATK_D = .78;
 const CLS = {
   sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:14, spd:150, hg:.05, ag:.045, melee:1, sk:'guard'},
@@ -50,25 +50,29 @@ const HERO = {
 const STAR_MAX = 5, ENTRY0 = {sword:2, mage:1}, PT_MAX = 40;
 const MON = {
   ghoul:  {n:'묘지 구울', img:'ghoul_l', ax:.5, hp:130, at:11, as:1.2, range:100, spd:140, sc:1.5, cw:256, ch:224, tall:138},
-  warden: {n:'묘지기', img:'warden_l', ax:.5, hp:130*4, at:13, as:1.6, range:128, spd:140, sc:1.5, cw:256, ch:224, tall:198, boss:1},
+  warden: {n:'묘지기', img:'warden_l', ax:.5, hp:130, at:13, as:1.6, range:128, spd:140, sc:1.5, cw:256, ch:224, tall:198, boss:1},
 };
 const STAR = [0, 1, 1.3, 1.7];
 const HIRE_COST = 100;
 // 원정 곡선: 단계 n 에 대해 적 체력 ~ n^1.75, 보상 ~ n^1.2 (환생이 필요해지도록 벌어지는 형태)
-const STG = { // n = (스테이지-1)*10 + 웨이브. 스테이지가 오를수록 체력은 1.8제곱, 보상은 1.2제곱으로 벌어진다
-  hp: n => { const st = Math.ceil(n/10), w = (n - 1) % 10; return Math.pow(st, 2.7)*(1 + .25*w/st); },
-  at: n => 1 + (n - 1)*.04, gold: n => { const st = Math.ceil(n/10), w = (n - 1) % 10; return 22*Math.pow(st, 1.2)*(1 + .1*w); },
+// 밸런스: 참고 자료의 곡선 모양을 따른다(값은 우리 것).
+//  적 체력 ∝ 스테이지^1.8, 보상 ∝ 스테이지^1.2, 1스테이지는 웨이브마다 +25%(스테이지가 오를수록 웨이브 차이는 사라짐),
+//  적 공격은 스테이지 3개마다 +1배, 보스 배율은 초반 낮고 이후 높게. 강화 비용 지수(1.25~1.75) > 보상 지수(1.2) → 환생이 필요해진다.
+const BAL = {hpExp:1.65, goldExp:1.2, gold0:18, unitA:14, unitExp:1.25, tapA:5, tapExp:1.6, tapPow:1.35, tap0:8, eqExp:1.75, bossMul:st => st <= 10 ? 2 : 3, rebirthStage:5};
+const STG = { // n = (스테이지-1)*10 + 웨이브
+  hp: n => { const st = Math.ceil(n/10), w = (n - 1) % 10; return Math.pow(st, BAL.hpExp)*(1 + .25*w/st); },
+  at: n => 1 + (Math.ceil(n/10) - 1)/3, gold: n => { const st = Math.ceil(n/10), w = (n - 1) % 10; return BAL.gold0*Math.pow(st, BAL.goldExp)*(1 + .1*w/st); },
   bossTime: 30,
 };
-const tapDmg = () => (Math.pow(S.tap, 1.3)*2 + 5)*(1 + rel(0)/100), tapCost = () => Math.round(Math.pow(S.tap*7, 1.45));
-const lvCost = lv => Math.round(Math.pow(lv*6.5, 1.25));
+const tapDmg = () => (Math.pow(S.tap, BAL.tapPow) + BAL.tap0)*(1 + rel(0)/100), tapCost = () => Math.round(Math.pow((S.tap + 1)*BAL.tapA, BAL.tapExp));
+const lvCost = lv => Math.round(Math.pow((lv + 1)*BAL.unitA, BAL.unitExp));
 const RELIC = [
   {n:'녹슨 종', d:'모든 용병 공격력', per:10, u:'%'},
   {n:'까마귀 깃', d:'모든 용병 체력', per:10, u:'%'},
   {n:'검은 동전', d:'금화 획득', per:15, u:'%'},
   {n:'모래시계', d:'보스 제한시간', per:3, u:'초'},
   {n:'붉은 실', d:'스킬 재사용 단축', per:4, u:'%', max:10},
-  {n:'달빛 등불', d:'환생 후 시작 단계', per:1, u:'단계', max:8},
+  {n:'달빛 등불', d:'환생 후 시작 스테이지', per:1, u:'', max:8},
   {n:'은못', d:'치명타 확률', per:3, u:'%', max:15},
   {n:'묘지기 열쇠', d:'혼석 획득', per:10, u:'%'},
 ];
@@ -88,11 +92,11 @@ const EQK = {
   ring:{n:'반지', s:'x', ic:4, cr:[4, 7, 11]}, amulet:{n:'부적', s:'x', ic:5, at:[6, 10, 16], hp:[6, 10, 16]},
 };
 const RAR = [['낡은', '#b9adbb'], ['단단한', '#7fc0e8'], ['저주받은', '#dcaaff']], SLOT = {w:'무기', a:'방어구', x:'장신구'}, STN = {at:'공격', hp:'체력', cr:'치명타', cdr:'스킬 단축'};
-const INV_MAX = 40, eqName = it => RAR[it.r][0] + ' ' + EQK[it.k].n + (it.p ? ' +' + it.p : '');
-const eqVal = (it, st) => EQK[it.k][st] ? EQK[it.k][st][it.r]*(1 + it.p*.1) : 0;
+const INV_MAX = 40, eqName = it => RAR[it.r][0] + ' ' + EQK[it.k].n + ' Lv.' + (it.l || 1) + (it.p ? ' +' + it.p : '');
+const eqVal = (it, st) => EQK[it.k][st] ? EQK[it.k][st][it.r]*(1 + it.p*.1)*(st === 'cr' || st === 'cdr' ? 1 : 1 + ((it.l || 1) - 1)*.04) : 0; // 장비 레벨 1당 +4%
 const eqText = it => Object.keys(STN).filter(st => EQK[it.k][st]).map(st => STN[st] + ' +' + (Math.round(eqVal(it, st)*10)/10) + '%').join(' · ');
 const eqScore = it => ['at', 'hp', 'cr', 'cdr'].reduce((a, st) => a + eqVal(it, st)*(st === 'cr' || st === 'cdr' ? 1.6 : 1), 0);
-const upCost = it => Math.round(Math.pow((it.p + 1)*(5 + it.r*3), 1.75)) + 20, sellGold = it => 20*(it.r + 1)*(it.p + 1);
+const upCost = it => Math.round(Math.pow((it.p + 1)*(5 + it.r*3)*(1 + ((it.l || 1) - 1)*.3), BAL.eqExp)) + 20, sellGold = it => Math.round(15*(it.r + 1)*(it.p + 1)*Math.pow(it.l || 1, 1.1));
 const TG = {near:'가까운 적', weak:'체력 낮은 적', far:'먼 적', pack:'뭉친 적'};
 const IFS = {always:'항상', hp50:'내 체력 50% 이하', n3:'적 3명 이상', boss:'보스가 있을 때'};
 const NAMES = ['라일라','에덴','모르간','세실','빈센트','이졸데','다미안','루시아','카인','오필리아','테오','헤이즐','녹스','베로니카','아셀','미레유'];
@@ -116,7 +120,7 @@ function stats(u){ const c = CLS[u.cls], L = u.lv - 1, T = tre(u), b = Object.as
   for (const k in u.eq){ const it = itemOf(u.eq[k]); if (it) for (const st of ['at', 'hp', 'cr', 'cdr']) b[st] += eqVal(it, st); }
   return {hp:Math.round(c.hp*(1 + c.hg*L)*m*(1 + rel(1)/100)*(1 + b.hp/100)), at:c.at*(1 + c.ag*L)*m*(1 + rel(0)/100)*(1 + b.at/100), cr:5 + rel(6) + b.cr, cdr:Math.min(60, rel(4) + b.cdr),
     as:c.as/(1 + b.as/100), range:c.range + b.range, dr:b.dr, skm:1 + b.sk/100, entry:u.kind === 'hero' ? 1 : ENTRY0[u.cls] + b.entry, rsp:Math.max(1, RESPAWN - b.rsp), sk:T.sk, skl:T.skl, f:T.f, regen:b.regen, spd:c.spd*(1 + b.spd/100)}; }
-function dropItem(n, boss, sure){ if (!sure && !boss && Math.random() > .07) return null; const ks = Object.keys(EQK), k = ks[Math.floor(Math.random()*ks.length)], x = Math.random()*100 + (boss ? 30 : 0) + Math.min(15, n*.5), r = x > 96 ? 2 : x > 72 ? 1 : 0, it = {id:S.iid++, k, r, p:0};
+function dropItem(n, boss, sure){ if (!sure && !boss && Math.random() > .07) return null; const ks = Object.keys(EQK), k = ks[Math.floor(Math.random()*ks.length)], x = Math.random()*100 + (boss ? 30 : 0) + Math.min(15, n*.05), r = x > 96 ? 2 : x > 72 ? 1 : 0, it = {id:S.iid++, k, r, p:0, l:Math.ceil(n/10)};
   if (S.inv.length >= INV_MAX){ S.gold += sellGold(it); return null; } S.inv.push(it); return it; }
 const fmt = n => n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : '' + Math.floor(n);
 
@@ -142,7 +146,7 @@ let B = null, fx = [], shake = 0, flash = 0, hold = 0, fury = 0, furyT = 0, stop
 const rnd = (a, b) => a + Math.random()*(b - a);
 function mk(side, o){ return Object.assign({side, st:'idle', t:rnd(0, 1), hitT:0, aT:rnd(.2, .8), cd:rnd(1.5, 3), guard:0, alive:true, gone:false, fade:1, done:false}, o); }
 const RESPAWN = 3.5, POST = {u:270, v:268}, SPAWN = i => { const a = (15 + (i*67 + Math.random()*30) % 150)*Math.PI/180; return {u:270 + Math.cos(a)*(340 + (i % 3)*14), v:240 + Math.sin(a)*290}; };
-const HSLOT = () => Math.min(4, 1 + Math.floor(S.top/10)), power = u => { const s = stats(u); return s.hp*.2 + s.at*8; };
+const HSLOT = () => Math.min(4, 1 + Math.floor(Math.floor(S.top/10)/3)), power = u => { const s = stats(u); return s.hp*.2 + s.at*8; };
 const squad = () => S.units.filter(u => u.kind === 'base').concat(S.units.filter(u => u.kind === 'hero').sort((a, b) => power(b) - power(a) || a.id - b.id).slice(0, HSLOT()));
 const imgOf = u => u.kind === 'hero' ? 'h_' + u.hid : CLS[u.cls].img;
 function setup(e){ const s = stats(e.un), r = e.mhp ? e.hp/e.mhp : 1; e.mhp = s.hp; e.hp = Math.round(s.hp*r); e.at = s.at; e.S = s; return e; }
@@ -153,7 +157,7 @@ function sync(){ if (!B) return; const sq = squad(); let i = 0; // 출전 명단
 function startStep(n){ // 몬스터는 제자리에 서고, 용병은 계속 나와서 싸운다
   const old = B ? B.ents.filter(e => e.side === 0) : [];
   B = {n, ents:old, proj:[], phase:'fight', t:0, boss:n % 10 === 0, limit:0, kills:0, gap:0}; sync();
-  const m = MON[B.boss ? 'warden' : 'ghoul'], two = !B.boss && (n*7 + 3) % 10 < 4, hp = Math.round(m.hp*STG.hp(n)*(two ? .6 : 1));
+  const m = MON[B.boss ? 'warden' : 'ghoul'], two = !B.boss && (n*7 + 3) % 10 < 4, hp = Math.round(m.hp*STG.hp(n)*(two ? .6 : 1)*(B.boss ? BAL.bossMul(Math.ceil(n/10)) : 1));
   for (const o of two ? [[-98, -14], [98, 14]] : [[0, 0]]) B.ents.push(mk(1, {c:m, img:m.img, ax:m.ax, mhp:hp, hp, at:m.at*STG.at(n)*(two ? .7 : 1), u:POST.u + o[0], v:POST.v + o[1] - 330, hu:POST.u + o[0], hv:POST.v + o[1], boss:m.boss}));
   if (waveOf(n) === 1) log('스테이지 ' + stageOf(n) + ' 시작!'); if (B.boss) log('보스전이 시작되었습니다!', 1);
   if (B.boss){ B.limit = STG.bossTime + rel(3); say('보스 등장!', '제한시간 안에 적을 물리치세요'); shake = .4; }
@@ -196,7 +200,7 @@ function step(dt){
       if (!e.done && e.t >= at){ e.done = true; act(e); }
       if (e.t >= dur){ setSt(e, 'idle'); e.aT = Math.max(.02, (e.S ? e.S.as : e.c.as) - dur)*rnd(.9, 1.1); } continue; }
     if (e.side === 1){ // 몬스터: 자리까지 걸어와서 그 자리에서 싸운다
-      const du = e.hu - e.u, dv = e.hv - e.v, hd = Math.hypot(du, dv); if (hd > 4){ setSt(e, 'walk'); const s = Math.min(hd, 260*dt); e.u += du/hd*s; e.v += dv/hd*s; continue; }
+      const du = e.hu - e.u, dv = e.hv - e.v, hd = Math.hypot(du, dv); if (hd > 4){ setSt(e, 'walk'); const s = Math.min(hd, 430*dt); e.u += du/hd*s; e.v += dv/hd*s; continue; }
       e.aT -= dt*(e.slow > 0 ? .6 : 1); const t = pickTarget(e, 'near'); if (t && dist(e, t) <= e.c.range && e.aT <= 0){ e.tg = t; e.done = false; setSt(e, 'atk'); } else if (e.st !== 'idle') setSt(e, 'idle'); continue; }
     e.aT -= dt*(furyT > 0 ? 2 : 1)*(e.rally > 0 ? 1.5 : 1); const dc = decide(e), t = dc.t;
     if (!t || B.phase !== 'fight'){ const cu = POST.u - e.u, cv2 = POST.v + 40 - e.v, cd = Math.hypot(cu, cv2); if (cd > 190){ setSt(e, 'walk'); e.flip = cu < 0; e.u += cu/cd*e.S.spd*dt; e.v += cv2/cd*e.S.spd*dt; } else setSt(e, 'idle'); continue; }
@@ -225,9 +229,9 @@ function act(e){ const t = e.tg; if (!t) return;
     return; }
   if (e.c.melee || e.side === 1){ snd(e.side ? 'boom' : 'slash'); if (e.side === 0) fx.push({k:'slash', u:t.u, v:t.v, t:0}); else { fx.push({k:'claw', u:t.u, v:t.v, t:0, big:e.boss, a:Math.atan2(t.v - e.v, t.u - e.u)}); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#d8c8b0', r:e.boss ? 60 : 34}); shake = Math.max(shake, e.boss ? .35 : .16); stop = Math.max(stop, e.boss ? .07 : .04); } if (e.boss){ shake = .25; fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#e0c9a0', r:46}); for (const x of foes(e)) if (dist(x, t) < 34) hurt(e, x, 1); } else if (t.alive && dist(e, t) < (e.S ? e.S.range + 90 : e.c.range + 40)) hurt(e, t, 1); }
   else { snd('cast'); B.proj.push({su:e.u, sv:e.v, u:e.u, v:e.v, h:20, tg:t, t:0, d:Math.max(.1, dist(e, t)/700), fn(){ snd('hit'); hurt(e, t, 1); }}); } }
-function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; S.gem += B.boss ? 50 : 4; log('[보상] 혼정 +' + (B.boss ? 50 : 4)); if (n % 2 === 0 || B.boss){ const it = dropItem(n, B.boss, true); if (it) log('[획득] ' + eqName(it), 1); } }
-  if (B.boss){ say('보스 격파', firstEver ? '혼정 +50 · 영웅 자리와 환생이 열립니다' : ''); snd('win'); } else if (first) snd('coin');
-  B.phase = 'gap'; B.gap = B.boss ? 1.8 : .7; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
+function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; S.gem += B.boss ? 25 : 1; if (B.boss) log('[보상] 혼정 +25'); if (n % 5 === 0 || B.boss){ const it = dropItem(n, B.boss, true); if (it) log('[획득] ' + eqName(it), 1); } }
+  if (B.boss){ say('스테이지 ' + Math.ceil(n/10) + ' 돌파', firstEver ? '혼정 +25' : ''); snd('win'); } else if (first) snd('coin');
+  B.phase = 'gap'; B.gap = B.boss ? 1.4 : .35; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
 function lose(why){ say(why, '잠시 물러나 힘을 기른 뒤 다시 도전합니다'); snd('lose'); hold = 15; B.ents.forEach(e => { if (e.side === 1) e.gone = true; }); B.phase = 'gap'; B.gap = 1.2; B.next = Math.max(1, B.n - 1); S.step = B.next; save(); hud(); }
 let msgT = 0; function say(a, b){ const m = document.getElementById('msg'); m.innerHTML = a + (b ? '<small>' + b + '</small>' : ''); m.style.opacity = 1; msgT = 1.8; }
 
@@ -289,14 +293,15 @@ const Q = [
   {t:'트리에 점수 3번 찍기 (용병 줄의 트리 버튼)', n:3, v:() => S.c.tree, r:['gem', 50]},
   {t:'영웅 뽑기', n:1, v:() => S.c.hire, r:['gem', 50]},
   {t:'영웅 3명 모으기', n:3, v:() => S.units.filter(u => u.kind === 'hero').length, r:['gem', 100]},
-  {t:'스테이지 1 보스 쓰러뜨리기', n:10, v:() => S.top, r:['gem', 100]},
+  {t:'스테이지 2 돌파', n:20, v:() => S.top, r:['gem', 50]},
   {t:'장비 장착하기', n:1, v:() => S.units.reduce((a, u) => a + Object.keys(u.eq).length, 0), r:['gem', 50]},
   {t:'장비 강화하기', n:1, v:() => S.inv.reduce((a, it) => a + it.p, 0), r:['gem', 50]},
   {t:'총공격 써 보기', n:1, v:() => S.c.fury, r:['gold', 400]},
-  {t:'스테이지 2 보스 쓰러뜨리기', n:20, v:() => S.top, r:['gem', 200]},
+  {t:'스테이지 5 돌파', n:50, v:() => S.top, r:['gem', 100]},
   {t:'환생하기', n:1, v:() => S.rebirth, r:['soul', 3]},
   {t:'유물 3번 강화하기', n:3, v:() => S.c.relic, r:['gem', 100]},
-  {t:'스테이지 3 보스 쓰러뜨리기', n:30, v:() => S.top, r:['gem', 300]},
+  {t:'스테이지 10 돌파', n:100, v:() => S.top, r:['gem', 200]},
+  {t:'스테이지 20 돌파', n:200, v:() => S.top, r:['gem', 300]},
 ];
 const qReady = () => Q.filter((q, i) => !S.qd[i] && q.v() >= q.n).length;
 window.claim = i => { const q = Q[i]; if (!q || S.qd[i] || q.v() < q.n) return; S.qd[i] = 1; S[q.r[0]] += q.r[1]; snd('coin'); log('[임무 완료] ' + q.t + ' · ' + CUR[q.r[0]][0] + ' +' + q.r[1], 1); save(); ui(); };
@@ -340,7 +345,7 @@ function ui(){ hud(); const b = $('body'); document.querySelectorAll('#nav butto
     h += '<div class="sec">기본 용병<span>여러 명이 계속 출전</span></div>' + S.units.filter(u => u.kind === 'base').map(row).join('');
     const hs = S.units.filter(u => u.kind === 'hero').sort((a, b) => sq.includes(b) - sq.includes(a) || power(b) - power(a));
     h += '<div class="sec">영웅<span>출전 ' + hs.filter(u => sq.includes(u)).length + '/' + HSLOT() + ' · 강한 순서로 자동</span></div>' + (hs.length ? hs.map(row).join('') : '<div class="card"><div class="inf"><span>아직 영웅이 없습니다.</span></div><button class="bt g" onclick="go(\'hire\')">뽑으러 가기</button></div>');
-    h += '<div class="note">용병을 누르면 트리와 장비를 볼 수 있습니다. 강화 버튼은 길게 누르면 계속 올라갑니다. 영웅 자리는 스테이지 보스를 잡을 때마다 늘어납니다(최대 4).</div>'; }
+    h += '<div class="note">용병을 누르면 트리와 장비를 볼 수 있습니다. 강화 버튼은 길게 누르면 계속 올라갑니다. 영웅 자리는 스테이지 3개를 넘을 때마다 늘어납니다(최대 4).</div>'; }
   if (tab === 'gear'){ const L = S.inv.slice().sort((a, b) => !!ownerOf(b.id) - !!ownerOf(a.id) || b.r - a.r || eqScore(b) - eqScore(a));
     h += '<div class="tool"><div class="t">가방 ' + S.inv.length + '/' + INV_MAX + '</div><button class="bt" onclick="sellAll()">낡은 것 분해</button><button class="bt g" onclick="autoEquip()">자동 장착</button></div>';
     h += L.length ? '<div id="inv">' + L.map(it => { const o = ownerOf(it.id); return '<div class="iv" onclick="item(' + it.id + ')">' + eqi(it) + (o ? '<u>' + short(o) + '</u>' : '') + '</div>'; }).join('') + '</div>' : '<div class="note">아직 장비가 없습니다. 몬스터를 쓰러뜨리면 가끔 떨어지고, 보스는 반드시 줍니다.</div>';
@@ -348,21 +353,21 @@ function ui(){ hud(); const b = $('body'); document.querySelectorAll('#nav butto
   if (tab === 'quest'){ h += '<div class="tool"><div class="t">임무<span>받을 수 있는 보상 ' + qReady() + '개</span></div><button class="bt g" ' + (qReady() ? '' : 'disabled') + ' onclick="claimAll()">모두 받기</button></div>';
     Q.map((q, i) => [q, i]).sort((a, b) => (S.qd[a[1]] || 0) - (S.qd[b[1]] || 0) || (b[0].v() >= b[0].n) - (a[0].v() >= a[0].n)).forEach(([q, i]) => { const v = Math.min(q.n, q.v()), ok = v >= q.n, dn = S.qd[i];
       h += '<div class="card' + (dn ? ' out' : '') + '" style="cursor:default"><div class="inf"><b>' + q.t + '</b><br><span>' + v + ' / ' + q.n + '</span> <span class="rw">' + ico(q.r[0]) + ' ' + q.r[1] + '</span><u class="pgb"><b style="width:' + v/q.n*100 + '%"></b></u></div>' + (dn ? '<span style="color:var(--dim);font-size:var(--f-sm);min-width:60px;text-align:center">완료</span>' : '<button class="bt ' + (ok ? 'g' : '') + '" ' + (ok ? '' : 'disabled') + ' onclick="claim(' + i + ')">받기</button>') + '</div>'; }); }
-  if (tab === 'relic'){ const can = S.best >= 10, get = soulGain();
-    h += '<div class="card" style="cursor:default">' + ico('soul', 1) + '<div class="inf"><b>환생</b><br><span>' + (can ? '금화·레벨·진행을 되돌리고 혼석 <em>' + get + '</em>개를 얻습니다. 용병·장비·유물은 남습니다.' : '스테이지 1 보스를 쓰러뜨리면 열립니다.') + '</span></div><button class="bt r" ' + (can ? '' : 'disabled') + ' onclick="askRebirth()">환생</button></div><div class="sec">유물<span>혼석으로 영구 강화</span></div><div>';
+  if (tab === 'relic'){ const can = S.best >= BAL.rebirthStage*10, get = soulGain();
+    h += '<div class="card" style="cursor:default">' + ico('soul', 1) + '<div class="inf"><b>환생</b><br><span>' + (can ? '금화·레벨·진행을 되돌리고 혼석 <em>' + get + '</em>개를 얻습니다. 용병·장비·유물은 남습니다.' : '스테이지 ' + BAL.rebirthStage + ' 보스를 쓰러뜨리면 열립니다.') + '</span></div><button class="bt r" ' + (can ? '' : 'disabled') + ' onclick="askRebirth()">환생</button></div><div class="sec">유물<span>혼석으로 영구 강화</span></div><div>';
     RELIC.forEach((r, i) => { const lv = S.relic[i], mx = r.max && lv >= r.max, c = lv + 1; h += '<div class="card" style="cursor:default"><i class="ic l" style="background-position:' + (-(i + 3)*32) + 'px 0;margin:0 6px" aria-hidden="true"></i><div class="inf"><b>' + r.n + '</b> <em>Lv.' + lv + '</em><br><span>' + r.d + ' +' + lv*r.per + r.u + ' → +' + (lv + 1)*r.per + r.u + '</span></div>' + (mx ? '<span style="color:var(--dim)">최대</span>' : '<button class="bt" data-cur="soul" data-cost="' + c + '" onclick="relUp(' + i + ')">강화<small>' + ico('soul') + ' ' + c + '</small></button>') + '</div>'; });
     h += '</div><div class="note">환생 ' + S.rebirth + '회 · 이번 생 최고 ' + stageOf(Math.max(1, S.best)) + '-' + waveOf(Math.max(1, S.best)) + ' · 역대 최고 ' + stageOf(Math.max(1, S.top)) + '-' + waveOf(Math.max(1, S.top)) + '</div>'; }
   if (tab === 'hire'){ h += '<div class="card" style="cursor:default">' + ico('gem', 1) + '<div class="inf"><b>영웅 모집</b><br><span>영웅 한 명이 합류합니다. 이미 있는 영웅이면 성급이 오릅니다(최대 ★' + STAR_MAX + ', 성급마다 능력 +15%).</span></div><button class="bt g up" data-cur="gem" data-cost="' + HIRE_COST + '" onclick="hire()">모집<small>' + ico('gem') + ' ' + HIRE_COST + '</small></button></div>';
     h += '<table class="rt"><tr>' + GR.map(x => '<td style="color:' + x.c + '">' + x.n + ' ' + x.p + '%<br><span style="color:var(--dim);font-size:var(--f-xs)">능력 ' + Math.round(x.m*100) + '%</span></td>').join('') + '</tr></table><div class="sec">영웅 도감</div>';
     for (const id in HERO){ const hh = HERO[id], own = S.units.find(u => u.hid === id), fake = {kind:'hero', hid:id, cls:hh.cls};
       h += '<div class="card' + (own ? '' : ' out') + '" style="cursor:default"><div class="sl" style="width:60px;height:60px">' + por(fake) + '</div><div class="inf"><b style="color:' + GR[hh.g].c + '">' + hh.n + '</b> ' + (own ? stars(own.star) : '') + '<br><span>' + GR[hh.g].n + ' · ' + CLS[hh.cls].n + ' 계열 · ' + hh.pd + '</span></div><span style="font-size:var(--f-sm);color:var(--dim)">' + (own ? '보유' : '미보유') + '</span></div>'; }
-    h += '<div class="note">같은 등급 안에서는 영웅마다 확률이 같습니다. 혼정은 새 웨이브를 처음 넘을 때 4개, 보스를 처음 잡을 때 50개, 임무 보상으로 얻습니다. 시험판이라 결제는 없습니다. 영웅 그림은 임시로 기본 용병 그림의 색만 바꾼 것입니다.</div>'; }
+    h += '<div class="note">같은 등급 안에서는 영웅마다 확률이 같습니다. 혼정은 새 웨이브를 처음 넘을 때 1개, 스테이지 보스를 처음 잡을 때 25개, 임무 보상으로 얻습니다. 시험판이라 결제는 없습니다. 영웅 그림은 임시로 기본 용병 그림의 색만 바꾼 것입니다.</div>'; }
   b.innerHTML = h; tick(); }
 window.setMul = m => { S.mul = m; save(); ui(); };
-function lvN(u, n){ let k = 0; for (let i = 0; i < n; i++){ const c = lvCost(u.lv); if (S.gold < c) break; S.gold -= c; u.lv++; k++; } if (k){ S.c.lv += k; refresh(u); } return k; }
+function lvN(u, n){ let k = 0; for (let i = 0; i < n; i++){ const c = lvCost(u.lv); if (S.gold < c) break; S.gold -= c; S.spent = (S.spent || 0) + c; u.lv++; k++; } if (k){ S.c.lv += k; refresh(u); } return k; }
 window.lvUp = id => { const u = S.units.find(x => x.id === id); if (u && lvN(u, S.mul || 9999)){ snd('up'); save(); ui(); return true; } };
 window.upAll = () => { let k = 0; for (let i = 0; i < 2000; i++){ const u = squad().sort((a, b) => a.lv - b.lv)[0]; if (!u || !lvN(u, 1)) break; k++; } if (k){ snd('up'); save(); ui(); } };
-window.tapUp = () => { let k = 0; for (let i = 0; i < (S.mul || 9999); i++){ const c = tapCost(); if (S.gold < c) break; S.gold -= c; S.tap++; k++; } if (k){ snd('up'); save(); ui(); } };
+window.tapUp = () => { let k = 0; for (let i = 0; i < (S.mul || 9999); i++){ const c = tapCost(); if (S.gold < c) break; S.gold -= c; S.spent = (S.spent || 0) + c; S.tap++; k++; } if (k){ snd('up'); save(); ui(); } };
 function refresh(u){ if (!B) return; for (const e of B.ents) if (e.un === u){ setup(e); if (e.alive && !fx.some(f => f.k === 'ring' && f.u === e.u && f.t < .1)) fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#e8d49a', r:16}); } }
 let holdT = null, holdI = null; const stopHold = () => { clearTimeout(holdT); clearInterval(holdI); };
 $('body').addEventListener('pointerdown', ev => { const b = ev.target.closest('[data-up]'); if (!b || b.disabled) return; const id = +b.dataset.up; lvUp(id); stopHold(); holdT = setTimeout(() => { holdI = setInterval(() => { if (!lvUp(id)) stopHold(); }, 80); }, 350); });
@@ -408,11 +413,11 @@ window.sellAll = () => { let g = 0; S.inv = S.inv.filter(it => { if (it.r === 0 
 function reform(){ sync(); }
 // 유물·환생·고용
 window.relUp = i => { const c = S.relic[i] + 1; if (S.soul < c) return; S.soul -= c; S.relic[i]++; S.c.relic++; snd('up'); S.units.forEach(refresh); save(); ui(); };
-const soulGain = () => Math.floor((3 + Math.floor(S.best/5)*2)*(1 + rel(7)/100));
+const soulGain = () => Math.floor((2 + Math.floor(S.best/10)*.8)*(1 + Math.min(1, (S.spent || 0)/3e5))*(1 + rel(7)/100)); // (진행 + 기본) × 쓴 금화 배율(1~2)
 function pop(h){ const p = $('pop'); p.firstElementChild.innerHTML = h; p.style.display = 'flex'; } window.shut = () => $('pop').style.display = 'none';
 $('pop').addEventListener('click', e => { if (e.target.id === 'pop') shut(); });
 window.askRebirth = () => pop('<h3>환생</h3><p>혼석 <b style="color:var(--gold)">' + soulGain() + '</b>개를 얻고<br>금화·용병 레벨·일격 레벨·진행이 처음으로 돌아갑니다.<br><span style="color:var(--dim)">용병·성급·장비·유물·혼정은 그대로입니다.</span></p><div class="row2"><button class="bt r" onclick="rebirth()">환생한다</button><button class="bt" onclick="shut()">취소</button></div>');
-window.rebirth = () => { S.soul += soulGain(); S.rebirth++; S.gold = 0; S.best = 0; S.tap = 1; S.units.forEach(u => u.lv = 1); S.step = 1 + rel(5); S.auto = true; hold = 0; shut(); flash = 1; snd('win'); B = null; startStep(S.step); tab = 'relic'; save(); ui(); say('환생', '유물을 강화해 더 깊이 내려가세요'); };
+window.rebirth = () => { S.soul += soulGain(); S.rebirth++; S.gold = 0; S.best = 0; S.spent = 0; S.tap = 1; S.units.forEach(u => u.lv = 1); S.step = 1 + rel(5)*10; S.auto = true; hold = 0; shut(); flash = 1; snd('win'); B = null; startStep(S.step); tab = 'relic'; save(); ui(); say('환생', '유물을 강화해 더 깊이 내려가세요'); };
 window.hire = () => { if (S.gem < HIRE_COST) return; S.gem -= HIRE_COST; S.c.hire++; let r = Math.random()*100, g = 0; for (let i = 0; i < GR.length; i++){ if (r < GR[i].p){ g = i; break; } r -= GR[i].p; }
   const pool = Object.keys(HERO).filter(k => HERO[k].g === g), hid = pool[Math.floor(Math.random()*pool.length)], hh = HERO[hid]; let u = S.units.find(x => x.hid === hid), msg;
   if (u){ if (u.star < STAR_MAX){ u.star++; msg = '성급 상승 → ★' + u.star; } else { S.gem += 50; msg = '이미 최대 성급 · 혼정 50 환급'; } refresh(u); } else { u = {id:S.nid++, kind:'hero', hid, cls:hh.cls, lv:1, star:1, build:[], eq:{}}; S.units.push(u); msg = squad().includes(u) ? '새 영웅 · 바로 출전합니다' : '새 영웅 · 영웅 자리가 차서 대기합니다'; }
