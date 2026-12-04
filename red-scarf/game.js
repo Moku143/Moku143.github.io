@@ -162,12 +162,12 @@ const homeOf = p => ({u:16 + p[0]*58, v:p[1]*60});
 let B = null, fx = [], shake = 0, flash = 0, hold = 0, fury = 0, furyT = 0, stop = 0, combo = 0, comboT = 0;
 const rnd = (a, b) => a + Math.random()*(b - a);
 function mk(side, o){ return Object.assign({side, st:'idle', t:rnd(0, 1), hitT:0, aT:rnd(.2, .8), cd:rnd(1.5, 3), guard:0, alive:true, gone:false, fade:1, done:false}, o); }
-const RESPAWN = 3.5, POST = {u:270, v:268}, SPAWN = i => { const a = (15 + (i*67 + Math.random()*30) % 150)*Math.PI/180; return {u:270 + Math.cos(a)*(340 + (i % 3)*14), v:240 + Math.sin(a)*290}; };
+let scroll = 0; const MARCH = 340, RESPAWN = 3.5, POST = {u:270, v:268}, SPAWN = i => { const a = (15 + (i*67 + Math.random()*30) % 150)*Math.PI/180; return {u:270 + Math.cos(a)*(340 + (i % 3)*14), v:240 + Math.sin(a)*290}; };
 const HSLOT = () => Math.min(4, 1 + Math.floor(Math.floor(S.top/10)/3)), power = u => { const s = stats(u); return s.hp*.2 + s.at*8; };
 const squad = () => S.units.filter(u => u.kind === 'base').concat(S.units.filter(u => u.kind === 'hero').sort((a, b) => power(b) - power(a) || a.id - b.id).slice(0, HSLOT()));
 const imgOf = u => u.kind === 'hero' ? 'h_' + u.hid : CLS[u.cls].img;
 function setup(e){ const s = stats(e.un), r = e.mhp ? e.hp/e.mhp : 1; e.mhp = s.hp; e.hp = Math.round(s.hp*r); e.at = s.at; e.S = s; return e; }
-function ally(un, k, i){ const c = CLS[un.cls], p = SPAWN(i); return setup(mk(0, {un, k, c, img:imgOf(un), ax:c.ax, u:p.u, v:p.v, rt:0, cds:{}, rally:0, buf:0})); }
+function ally(un, k, i){ const c = CLS[un.cls], p = SPAWN(i); return setup(mk(0, {un, k, c, img:imgOf(un), ax:c.ax, u:p.u, v:p.v, rt:0, cds:{}, rally:0, buf:0, ang:(12 + (i*.618 % 1)*156)*Math.PI/180})); }
 function sync(){ if (!B) return; const sq = squad(); let i = 0; // 출전 명단과 전투 중인 개체를 맞춘다
   B.ents.forEach(e => { if (e.side === 0 && (!sq.includes(e.un) || e.k >= stats(e.un).entry)) e.gone = true; }); B.ents = B.ents.filter(e => !e.gone);
   for (const un of sq){ const n = stats(un).entry; for (let k = 0; k < n; k++, i++) if (!B.ents.some(e => e.un === un && e.k === k)){ const e = ally(un, k, i); if (e.S.f.rally) e.rally = 5; B.ents.push(e); } } }
@@ -175,7 +175,8 @@ function startStep(n){ // 몬스터는 제자리에 서고, 용병은 계속 나
   const old = B ? B.ents.filter(e => e.side === 0) : [];
   B = {n, ents:old, proj:[], phase:'fight', t:0, boss:n % 10 === 0, limit:0, kills:0, gap:0}; sync();
   const m = MON[B.boss ? 'warden' : 'ghoul'], two = !B.boss && (n*7 + 3) % 10 < 4, hp = Math.round(m.hp*STG.hp(n)*(two ? .6 : 1)*(B.boss ? BAL.bossMul(Math.ceil(n/10)) : 1));
-  for (const o of two ? [[-98, -14], [98, 14]] : [[0, 0]]) B.ents.push(mk(1, {c:m, img:m.img, ax:m.ax, mhp:hp, hp, at:m.at*STG.at(n)*(two ? .7 : 1), u:POST.u + o[0], v:POST.v + o[1] - 330, hu:POST.u + o[0], hv:POST.v + o[1], boss:m.boss}));
+  for (const o of two ? [[-98, -14], [98, 14]] : [[0, 0]]) B.ents.push(mk(1, {c:m, img:m.img, ax:m.ax, mhp:hp, hp, at:m.at*STG.at(n)*(two ? .7 : 1), u:POST.u + o[0], v:POST.v + o[1] - MARCH, hu:POST.u + o[0], hv:POST.v + o[1], boss:m.boss}));
+  B.march = MARCH;
   if (waveOf(n) === 1) log('스테이지 ' + stageOf(n) + ' 시작!'); if (B.boss) log('보스전이 시작되었습니다!', 1);
   if (B.boss){ B.limit = STG.bossTime + rel(3); say('보스 등장!', '제한시간 안에 적을 물리치세요'); shake = .4; snd('roar'); }
   hud(); }
@@ -207,6 +208,7 @@ function step(dt){
   if (!B) return; B.t += dt;
   rateT += dt; if (rateT > 10){ S.rate = S.rate*.7 + rateAcc/rateT*.3; rateAcc = rateT = 0; }
   furyT = Math.max(0, furyT - dt); if (hold > 0) hold -= dt; comboT -= dt; if (comboT <= 0) combo = 0;
+  const mv = B.march > 0 ? Math.min(B.march, 400*dt) : 0; if (mv){ B.march -= mv; scroll += mv; for (const e of B.ents) if (e.side === 1 || !e.alive) e.v += mv; for (const f of fx) if (f.v != null) f.v += mv; else if (f.y != null && f.k !== 'tap') f.y += mv; }
   for (const e of B.ents){ e.t += dt; e.hitT = Math.max(0, e.hitT - dt); e.guard = Math.max(0, e.guard - dt); if (e.S && e.alive && e.S.regen && e.hp < e.mhp) e.hp = Math.min(e.mhp, e.hp + e.mhp*e.S.regen/100*dt); if (e.bcd > 0) e.bcd -= dt; if (e.slow > 0) e.slow -= dt; if (e.vuln > 0) e.vuln -= dt; if (e.buf > 0) e.buf -= dt; if (e.rally > 0) e.rally -= dt; if (e.cds) for (const id in e.cds) e.cds[id] -= dt*(furyT > 0 ? 3 : 1);
     if (!e.alive){ if (e.t > (e.side ? 1.5 : .45)) e.fade = Math.max(0, e.fade - dt*(e.side ? 1.6 : 3));
       if (e.side === 1){ if (e.fade <= 0) e.gone = true; }
@@ -217,7 +219,7 @@ function step(dt){
       if (!e.done && e.t >= at){ e.done = true; act(e); }
       if (e.t >= dur){ setSt(e, 'idle'); e.aT = Math.max(.02, (e.S ? e.S.as : e.c.as) - dur)*rnd(.9, 1.1); } continue; }
     if (e.side === 1){ // 몬스터: 등장한 뒤에는 노린 용병에게 걸어가서 때린다. 가끔 뒤에 있는 원거리 용병을 노린다.
-      if (!e.in){ const du = e.hu - e.u, dv = e.hv - e.v, hd = Math.hypot(du, dv); if (hd > 4){ setSt(e, 'walk'); const s = Math.min(hd, 430*dt); e.u += du/hd*s; e.v += dv/hd*s; continue; } e.in = true; }
+      if (!e.in){ if (B.march > 0){ setSt(e, 'idle'); continue; } e.in = true; }
       e.aT -= dt*(e.slow > 0 ? .6 : 1); const L = foes(e); if (!L.length){ setSt(e, 'idle'); continue; }
       if (!e.tg || !e.tg.alive || e.tg.side !== 0 || e.pick){ e.pick = false; const g = L.filter(x => x.guard > 0), far = L.filter(x => !x.c.melee);
         e.tg = g.length ? g.reduce((a, b) => dist(e, a) <= dist(e, b) ? a : b) : far.length && Math.random() < .45 ? far[Math.floor(Math.random()*far.length)] : L.reduce((a, b) => dist(e, a) <= dist(e, b) ? a : b); }
@@ -226,11 +228,12 @@ function step(dt){
       else { setSt(e, 'walk'); const sp = e.c.spd*(e.slow > 0 ? .6 : 1)*dt; e.u += (t.u - e.u)/d*sp; e.v += (t.v - e.v)/d*sp; e.u = Math.max(70, Math.min(470, e.u)); e.v = Math.max(120, Math.min(385, e.v)); }
       continue; }
     e.aT -= dt*(furyT > 0 ? 2 : 1)*(e.rally > 0 ? 1.5 : 1); const dc = decide(e), t = dc.t;
+    if (B.march > 0 && B.phase === 'fight'){ const r = e.c.melee ? 118 : 176, tu = POST.u + Math.cos(e.ang)*r*1.25, tv = POST.v + 14 + Math.sin(e.ang)*r*.62, du = tu - e.u, dv = tv - e.v, d0 = Math.hypot(du, dv); setSt(e, 'walk'); if (d0 > 6){ const s2 = Math.min(d0, e.S.spd*.8*dt); e.u += du/d0*s2; e.v += dv/d0*s2; e.flip = Math.abs(du) > 8 ? du < 0 : e.flip; } continue; }
     if (!t || B.phase !== 'fight'){ const cu = POST.u - e.u, cv2 = POST.v + 40 - e.v, cd = Math.hypot(cu, cv2); if (cd > 190){ setSt(e, 'walk'); e.flip = cu < 0; e.u += cu/cd*e.S.spd*dt; e.v += cv2/cd*e.S.spd*dt; } else setSt(e, 'idle'); continue; }
     e.flip = t.u < e.u; const d = dist(e, t), rg = e.S.range + (t.boss ? 74 : 50);
     if (d <= rg && t.in){ if (e.aT <= 0){ e.tg = t; e.done = false; if (dc.a === 'sk'){ setSt(e, 'sk'); e.skc = dc.id; e.cds[dc.id] = SKL[dc.id].cd*(1 - e.S.cdr/100); fx.push({k:'num', u:e.u, v:e.v, t:-.05, s:SKL[dc.id].n, c:'#cdb6ff'}); } else setSt(e, 'atk'); } else if (e.st === 'walk') setSt(e, 'idle'); }
     else if (d <= rg){ setSt(e, 'idle'); }
-    else { setSt(e, 'walk'); const s = e.S.spd*dt, du = t.u - e.u, dv = t.v - e.v, d2 = Math.hypot(du, dv) || 1; e.u += du/d2*s; e.v += dv/d2*s; } }
+    else { setSt(e, 'walk'); const s = e.S.spd*dt, q = rg - 8, du = t.u + Math.cos(e.ang)*q*1.1 - e.u, dv = t.v + Math.sin(e.ang)*q*.8 - e.v, d2 = Math.hypot(du, dv) || 1; e.u += du/d2*s; e.v += dv/d2*s; } }
   // 겹침 풀기
   const L = B.ents.filter(e => e.alive); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++){ const a = L[i], b = L[j], du = b.u - a.u, dv = b.v - a.v, d = Math.hypot(du, dv) || 1, m = a.side !== b.side ? ((a.boss || b.boss) ? 70 : 46) : 12; if (d < m){ const p = (m - d)/2*.8; if (a.side === 0){ a.u -= du/d*p; a.v -= dv/d*p; } if (b.side === 0){ b.u += du/d*p; b.v += dv/d*p; } } }
   
@@ -281,7 +284,7 @@ function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), 
   g.globalAlpha = 1;
   if (e.alive && e.side === 0 && e.hp < e.mhp){ const w = 14, top = Y - (e.img === 'mage' ? 45 : 39); g.fillStyle = '#0b080e'; g.fillRect(X - w/2 - 1, top - 1, w + 2, 5); g.fillStyle = e.side ? '#b8404a' : '#86b56c'; g.fillRect(X - w/2, top, w*e.hp/e.mhp, 3); } }
 function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0, sy = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0; g.translate(sx, sy);
-  if (IMG.ground) g.drawImage(IMG.ground, -6, -58, 552, 552); else { const gr = g.createLinearGradient(0, 0, 0, 540); gr.addColorStop(0, '#15101c'); gr.addColorStop(1, '#2a2233'); g.fillStyle = gr; g.fillRect(-6, -6, 552, 552); }
+  if (IMG.ground){ if (!IMG.ground2){ const c = document.createElement('canvas'); c.width = IMG.ground.width; c.height = IMG.ground.height*2; const x = c.getContext('2d'); x.drawImage(IMG.ground, 0, 0); x.translate(0, c.height); x.scale(1, -1); x.drawImage(IMG.ground, 0, 0); IMG.ground2 = c; } const o = Math.round(scroll) % 1104; g.drawImage(IMG.ground2, -6, -58 + o - 1104, 552, 1104); g.drawImage(IMG.ground2, -6, -58 + o, 552, 1104); } else { const gr = g.createLinearGradient(0, 0, 0, 540); gr.addColorStop(0, '#15101c'); gr.addColorStop(1, '#2a2233'); g.fillStyle = gr; g.fillRect(-6, -6, 552, 552); }
   if (!B) return;
   if (tab === 'form'){ g.globalAlpha = .5; for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++){ const h = homeOf([x, y]); g.strokeStyle = '#c2a363'; g.lineWidth = 1; g.beginPath(); const q = (du, dv) => [PX(h.u + du, h.v + dv), PY(h.u + du, h.v + dv)]; let p = q(-26, -26); g.moveTo(p[0], p[1]); for (const d of [[26, -26], [26, 26], [-26, 26], [-26, -26]]){ p = q(d[0], d[1]); g.lineTo(p[0], p[1]); } g.stroke(); } g.globalAlpha = 1; }
   const L = B.ents.slice().sort((a, b) => (a.alive - b.alive) || (PY(a.u, a.v) - PY(b.u, b.v))); for (const e of L) drawEnt(e);
