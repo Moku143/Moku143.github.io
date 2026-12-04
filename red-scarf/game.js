@@ -1,7 +1,7 @@
 'use strict';
 // ───────── 데이터 (전부 우리 수치. 스테이지·유물·용병은 표로 분리, 세이브에는 버전) ─────────
 const VER = 7, KEY = 'redscarf-proto-v7';
-const CW = 128, CH = 112, SC = .625, ATK_D = .34, SK_D = .44;
+const CW = 128, CH = 112, SC = .625, ATK_D = .34, SK_D = .44, MATK_D = .78;
 const CLS = {
   sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:14, spd:150, hg:.05, ag:.045, melee:1, sk:'guard'},
   mage:  {n:'견습 마법사', img:'mage', ax:.36, hp:52, at:13, as:.95, range:130, spd:120, hg:.045, ag:.05, sk:'burst'},
@@ -132,7 +132,7 @@ function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1
   t.hp -= d; t.hitT = .18; if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); } fx.push({k:'num', u:t.u + (t.side ? rnd(-30, 30) : 0), v:t.v, h:t.side ? t.c.tall*.75 + rnd(-20, 20) : 34, t:0, s:crit ? d + '!' : '' + d, c:src.tap ? '#ffb86a' : t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u + (t.side ? rnd(-20, 20) : 0), v:t.v, h:t.side ? t.c.tall*.4 + rnd(-25, 25) : 14, t:0});
   if (t.hp <= 0){ t.hp = 0; t.alive = false; t.rt = RESPAWN; setSt(t, 'die'); snd('die');
     if (t.side === 1){ B.kills++; const it = dropItem(B.n, t.boss); if (it){ log('[획득] ' + eqName(it), 1); fx.push({k:'num', u:t.u, v:t.v, t:-.15, s:eqName(it), c:RAR[it.r][1]}); snd('coin'); } fury = Math.min(100, fury + (t.boss ? 50 : 14)); combo++; comboT = 2.2; stop = Math.max(stop, t.boss ? .25 : .035); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#f4e6c8', r:30}); const g = STG.gold(B.n)*(t.boss ? 12 : 1)*(1 + rel(2)/100); gain(g); for (let i = 0; i < (t.boss ? 10 : 3); i++) fx.push({k:'coin', u:t.u, v:t.v, t:-i*.05, dx:rnd(-30, 30), dy:rnd(-50, -20)}); if (t.boss){ shake = .6; flash = .5; } } }
-  else if (t.st !== 'atk' && t.st !== 'sk' && !t.boss) setSt(t, 'hit'); }
+  else if (t.side === 0 && t.st !== 'atk' && t.st !== 'sk') setSt(t, 'hit'); }
 let rateAcc = 0, rateT = 0;
 function gain(g){ S.gold += g; rateAcc += g; }
 function step(dt){
@@ -140,12 +140,12 @@ function step(dt){
   rateT += dt; if (rateT > 10){ S.rate = S.rate*.7 + rateAcc/rateT*.3; rateAcc = rateT = 0; }
   furyT = Math.max(0, furyT - dt); if (hold > 0) hold -= dt; comboT -= dt; if (comboT <= 0) combo = 0;
   for (const e of B.ents){ e.t += dt; e.hitT = Math.max(0, e.hitT - dt); e.guard = Math.max(0, e.guard - dt); if (e.cd > 0) e.cd -= dt*(e.side === 0 && furyT > 0 ? 3 : 1);
-    if (!e.alive){ if (e.t > .45) e.fade = Math.max(0, e.fade - dt*3);
+    if (!e.alive){ if (e.t > (e.side ? 1.5 : .45)) e.fade = Math.max(0, e.fade - dt*(e.side ? 1.6 : 3));
       if (e.side === 1){ if (e.fade <= 0) e.gone = true; }
       else { e.rt -= dt; if (e.rt <= 0){ const p = SPAWN(Math.max(0, squad().indexOf(e.un))), s = stats(e.un); e.alive = true; e.mhp = e.hp = s.hp; e.at = s.at; e.u = p.u; e.v = p.v; e.fade = 1; e.guard = 0; setSt(e, 'walk'); } }
       continue; }
     if (e.st === 'hit'){ if (e.t > .16) setSt(e, 'idle'); else continue; }
-    if (e.st === 'atk' || e.st === 'sk'){ const dur = e.st === 'sk' ? SK_D : ATK_D, at = dur*.5;
+    if (e.st === 'atk' || e.st === 'sk'){ const dur = e.side ? MATK_D : e.st === 'sk' ? SK_D : ATK_D, at = dur*(e.side ? .62 : .5);
       if (!e.done && e.t >= at){ e.done = true; act(e); }
       if (e.t >= dur){ setSt(e, 'idle'); e.aT = Math.max(.02, e.c.as - dur)*rnd(.9, 1.1); } continue; }
     if (e.side === 1){ // 몬스터: 자리까지 걸어와서 그 자리에서 싸운다
@@ -162,7 +162,7 @@ function step(dt){
   
   for (const p of B.proj){ p.t += dt; const k = Math.min(1, p.t/p.d); p.u = p.su + (p.tg.u - p.su)*k; p.v = p.sv + (p.tg.v - p.sv)*k; p.h = 20 + ((p.tg.c.tall || 60)*.45 - 20)*k; if (k >= 1){ p.dead = true; p.fn(); } }
   B.proj = B.proj.filter(p => !p.dead); B.ents = B.ents.filter(e => !e.gone);
-  for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .7 : f.k === 'ring' ? .5 : f.k === 'slash' ? .22 : f.k === 'tap' ? .32 : .25));
+  for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .7 : f.k === 'ring' ? .5 : f.k === 'slash' ? .22 : f.k === 'tap' ? .32 : f.k === 'claw' ? .34 : .25));
   shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
   if (B.phase === 'fight'){
     if (B.boss){ B.limit -= dt; if (B.limit <= 0) return lose('시간 초과'); }
@@ -173,11 +173,11 @@ function act(e){ const t = e.tg; if (!t) return;
     if (k === 'guard'){ e.guard = 5; fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#c9d6ff', r:20}); snd('cast'); }
     if (k === 'burst'){ snd('cast'); B.proj.push({su:e.u, sv:e.v, u:e.u, v:e.v, h:20, tg:t, t:0, d:.2, big:1, fn(){ snd('boom'); shake = Math.max(shake, .18); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#cdb6ff', r:78}); for (const x of foes(e)) if (dist(x, t) < 80) hurt(e, x, 2.2); }}); }
     return; }
-  if (e.c.melee || e.side === 1){ snd(e.side ? 'hit' : 'slash'); if (e.side === 0) fx.push({k:'slash', u:t.u, v:t.v, t:0}); if (e.boss){ shake = .25; fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#e0c9a0', r:46}); for (const x of foes(e)) if (dist(x, t) < 34) hurt(e, x, 1); } else if (t.alive && dist(e, t) < e.c.range + 40) hurt(e, t, 1); }
+  if (e.c.melee || e.side === 1){ snd(e.side ? 'boom' : 'slash'); if (e.side === 0) fx.push({k:'slash', u:t.u, v:t.v, t:0}); else { fx.push({k:'claw', u:t.u, v:t.v, t:0, big:e.boss, a:Math.atan2(t.v - e.v, t.u - e.u)}); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#d8c8b0', r:e.boss ? 60 : 34}); shake = Math.max(shake, e.boss ? .35 : .16); stop = Math.max(stop, e.boss ? .07 : .04); } if (e.boss){ shake = .25; fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#e0c9a0', r:46}); for (const x of foes(e)) if (dist(x, t) < 34) hurt(e, x, 1); } else if (t.alive && dist(e, t) < e.c.range + 40) hurt(e, t, 1); }
   else { snd('cast'); B.proj.push({su:e.u, sv:e.v, u:e.u, v:e.v, h:20, tg:t, t:0, d:Math.max(.1, dist(e, t)/700), fn(){ snd('hit'); hurt(e, t, 1); }}); } }
 function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; S.gem += B.boss ? 100 : 10; log('[보상] 혼정 +' + (B.boss ? 100 : 10)); if (n % 2 === 0 || B.boss){ const it = dropItem(n, B.boss, true); if (it) log('[획득] ' + eqName(it), 1); } }
   if (B.boss){ say('보스 격파', firstEver ? '혼정 +100 · 유물 메뉴에서 환생할 수 있습니다' : ''); snd('win'); } else if (first) snd('coin');
-  B.phase = 'gap'; B.gap = B.boss ? 1.5 : .45; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
+  B.phase = 'gap'; B.gap = B.boss ? 1.8 : .7; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
 function lose(why){ say(why, '잠시 물러나 힘을 기른 뒤 다시 도전합니다'); snd('lose'); hold = 15; B.ents.forEach(e => { if (e.side === 1) e.gone = true; }); B.phase = 'gap'; B.gap = 1.2; B.next = Math.max(1, B.n - 1); S.step = B.next; save(); hud(); }
 let msgT = 0; function say(a, b){ const m = document.getElementById('msg'); m.innerHTML = a + (b ? '<small>' + b + '</small>' : ''); m.style.opacity = 1; msgT = 1.8; }
 
@@ -187,10 +187,13 @@ function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), 
   g.globalAlpha = .38*e.fade; g.fillStyle = '#05030a'; g.beginPath(); g.ellipse(X, Y + 1, e.boss ? 84 : e.side ? 46 : 8, e.boss ? 30 : e.side ? 17 : 3.5, 0, 0, 7); g.fill(); g.globalAlpha = e.fade;
   if (!im){ g.fillStyle = e.side ? '#7a5a4a' : '#6a4a7a'; g.fillRect(X - 12, Y - 60, 24, 60); g.globalAlpha = 1; return; }
   const A = ANIM[e.st], nf = (FRAMES[e.img] && FRAMES[e.img][e.st]) || A[1]; let f = Math.floor(e.t*A[2]);
-  if (e.st === 'idle' || e.st === 'walk') f %= nf; else if (e.st === 'atk' || e.st === 'sk') f = Math.min(nf - 1, Math.floor(e.t/(e.st === 'sk' ? SK_D : ATK_D)*nf)); else f = Math.min(nf - 1, f);
-  const cw = e.c.cw || CW, ch = e.c.ch || CH, row = e.st === 'hit' && nf === 6 ? 4 : A[0], dx = X - cw*e.ax*sc, dy = Y - (ch - 4)*sc;
+  if (e.st === 'idle' || e.st === 'walk') f %= nf; else if (e.st === 'atk' || e.st === 'sk'){ const p = Math.min(1, e.t/(e.side ? MATK_D : e.st === 'sk' ? SK_D : ATK_D)); f = Math.min(nf - 1, Math.floor((e.side ? (p < .5 ? p*.66 : .33 + (p - .5)*1.34) : p)*nf)); } else f = Math.min(nf - 1, f);
+  let row = e.st === 'hit' && nf === 6 ? 4 : A[0], lx = 0, ly = 0, pop = 1;
+  if (e.side === 1 && e.st === 'die'){ const k = Math.floor(e.t/.14); if (k < 3){ row = 4; f = k; } else { row = 5; f = Math.min(2, Math.floor((e.t - .42)/.2)); } }
+  if ((e.st === 'atk' || e.st === 'sk') && e.tg){ const p = Math.min(1, e.t/(e.side ? MATK_D : ATK_D)), w = e.side ? (p < .5 ? -p*.5 : Math.sin(Math.min(1, (p - .5)/.5)*Math.PI)) : Math.sin(p*Math.PI), L = e.side ? (e.boss ? 34 : 24) : 5, a = Math.atan2(e.tg.v - e.v, e.tg.u - e.u); lx = Math.cos(a)*L*w*(e.flip ? -1 : 1); ly = Math.sin(a)*L*w; if (e.side) pop = 1 + .07*Math.max(0, w); }
+  const cw = e.c.cw || CW, ch = e.c.ch || CH, s2 = sc*pop, dx = X + lx - cw*e.ax*s2, dy = Y + ly - (ch - 4)*s2;
   if (e.flip){ g.save(); g.translate(X, 0); g.scale(-1, 1); g.translate(-X, 0); }
-  g.drawImage(im, f*cw, row*ch, cw, ch, dx, dy, cw*sc, ch*sc); if (e.hitT > .12){ g.globalAlpha = e.side ? .12 : .45; g.drawImage(IMG[e.img + '_w'], f*cw, row*ch, cw, ch, dx, dy, cw*sc, ch*sc); g.globalAlpha = e.fade; }
+  g.drawImage(im, f*cw, row*ch, cw, ch, dx, dy, cw*s2, ch*s2); if (e.hitT > (e.side ? .1 : .12) && e.alive){ g.globalAlpha = e.side ? .38 : .45; g.drawImage(IMG[e.img + '_w'], f*cw, row*ch, cw, ch, dx, dy, cw*s2, ch*s2); g.globalAlpha = e.fade; }
   if (e.flip) g.restore();
   if (e.guard > 0){ g.globalAlpha = .5 + .2*Math.sin(B.t*10); g.strokeStyle = '#c9d6ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(X, Y - 1, 10, 4.5, 0, 0, 7); g.stroke(); }
   if (e.side === 0 && e.alive && furyT > 0){ g.globalAlpha = .55 + .25*Math.sin(B.t*14); g.strokeStyle = '#ffcf7a'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, 9, 4, 0, 0, 7); g.stroke(); }
@@ -207,6 +210,7 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math
     if (f.k === 'spark'){ const k = f.t/.25; g.globalAlpha = 1 - k; g.fillStyle = '#ffe9c0'; for (let i = 0; i < 6; i++){ const a = i*1.05 + f.u; g.fillRect(Math.round(X + Math.cos(a)*k*20), Math.round(Y - (f.h || 34) + Math.sin(a)*k*16), 3, 3); } }
     if (f.k === 'tap'){ const k = f.t/.32, r = 10 + k*16; g.globalAlpha = 1 - k; g.fillStyle = '#fff6e0'; g.beginPath(); for (let i = 0; i < 16; i++){ const a = f.a + i*Math.PI/8, rr = i % 2 ? r*.45 : r; g.lineTo(f.x + Math.cos(a)*rr, f.y + Math.sin(a)*rr*.8); } g.fill(); g.strokeStyle = '#ffe2b0'; g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, r + 12, f.a, f.a + 4.2); g.stroke(); }
     if (f.k === 'ring'){ const k = f.t/.5; g.globalAlpha = (1 - k)*.9; g.strokeStyle = f.c; g.lineWidth = 3*(1 - k) + 1; g.beginPath(); g.ellipse(X, Y - 4, f.r*k*.95 + 4, (f.r*k*.95 + 4)*.5, 0, 0, 7); g.stroke(); g.globalAlpha = (1 - k)*.25; g.fillStyle = f.c; g.fill(); }
+    if (f.k === 'claw'){ const k = f.t/.34, R0 = f.big ? 74 : 48; g.globalAlpha = (1 - k)*(1 - k); for (let i = -1; i <= 1; i++){ g.strokeStyle = i ? '#ffb89a' : '#fff4e6'; g.lineWidth = (f.big ? 9 : 6)*(1 - k) + 1; g.beginPath(); g.arc(X - Math.cos(f.a)*R0*.55, Y - 10 - Math.sin(f.a)*R0*.55 + i*(f.big ? 13 : 9), R0, f.a - .95 + k*.5, f.a + .95 - k*.3); g.stroke(); } }
     if (f.k === 'slash'){ const k = f.t/.22; g.globalAlpha = 1 - k; g.strokeStyle = '#f4ece0'; g.lineWidth = 3; g.beginPath(); g.arc(X - 6, Y - (f.h || 30), f.h ? 34 : 22, -1.2 + k*1.5, .3 + k*1.5); g.stroke(); } }
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   for (const f of fx){ const X = PX(f.u, f.v), Y = PY(f.u, f.v);
