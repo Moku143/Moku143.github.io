@@ -1,18 +1,18 @@
 'use strict';
 // ───────── 데이터 (전부 우리 수치. 스테이지·유물·용병은 표로 분리, 세이브에는 버전) ─────────
 const VER = 7, KEY = 'redscarf-proto-v7';
-const CW = 128, CH = 112, SC = 1, ATK_D = .34, SK_D = .44;
+const CW = 128, CH = 112, SC = .625, ATK_D = .34, SK_D = .44;
 const CLS = {
-  sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:44, spd:150, hg:.05, ag:.045, melee:1, sk:'guard'},
-  mage:  {n:'견습 마법사', img:'mage', ax:.36, hp:52, at:13, as:.95, range:230, spd:110, hg:.045, ag:.05, sk:'burst'},
+  sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:14, spd:150, hg:.05, ag:.045, melee:1, sk:'guard'},
+  mage:  {n:'견습 마법사', img:'mage', ax:.36, hp:52, at:13, as:.95, range:130, spd:120, hg:.045, ag:.05, sk:'burst'},
 };
 const SKL = {
   guard: {n:'방패 세우기', cd:8, d:'5초 동안 받는 피해 절반, 주변 적이 나를 노림'},
   burst: {n:'별빛 폭발', cd:5.5, d:'대상 주변 적 전부에게 공격력 220% 피해'},
 };
 const MON = {
-  ghoul:  {n:'묘지 구울', img:'ghoul_l', ax:.5, hp:130, at:11, as:1.2, range:105, spd:105, sc:1.5, cw:256, ch:224, tall:138},
-  warden: {n:'묘지기', img:'warden_l', ax:.5, hp:130*4, at:13, as:1.6, range:140, spd:60, sc:1.5, cw:256, ch:224, tall:198, boss:1},
+  ghoul:  {n:'묘지 구울', img:'ghoul_l', ax:.5, hp:130, at:11, as:1.2, range:100, spd:140, sc:1.5, cw:256, ch:224, tall:138},
+  warden: {n:'묘지기', img:'warden_l', ax:.5, hp:130*4, at:13, as:1.6, range:128, spd:140, sc:1.5, cw:256, ch:224, tall:198, boss:1},
 };
 const STAR = [0, 1, 1.3, 1.7];
 const RATES = [[1, 70], [2, 25], [3, 5]];
@@ -80,8 +80,8 @@ function dropItem(n, boss, sure){ if (!sure && !boss && Math.random() > .07) ret
 const fmt = n => n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : '' + Math.floor(n);
 
 // ───────── 그림·소리 ─────────
-const IMG = {}; let loaded = 0; const LIST = ['mage','sword','ghoul_l','warden_l','bg','icons'];
-function loadImgs(cb){ LIST.forEach(k => { const im = new Image(); im.onload = im.onerror = () => { if (im.width){ IMG[k] = im; if (k !== 'bg' && k !== 'icons') IMG[k + '_w'] = whiten(im); } if (++loaded === LIST.length) cb(); }; im.src = 's/' + k + (k === 'bg' ? '.png' : '.png'); }); }
+const IMG = {}; let loaded = 0; const LIST = ['mage','sword','ghoul_l','warden_l','ground','icons'];
+function loadImgs(cb){ LIST.forEach(k => { const im = new Image(); im.onload = im.onerror = () => { if (im.width){ IMG[k] = im; if (k !== 'ground' && k !== 'icons') IMG[k + '_w'] = whiten(im); } if (++loaded === LIST.length) cb(); }; im.src = 's/' + k + '.png'; }); }
 function whiten(im){ const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c; }
 const ANIM = {idle:[0, 6, 6], walk:[1, 6, 9], atk:[2, 6, 11], sk:[3, 6, 9], hit:[4, 3, 10], die:[5, 3, 6]};
 const FRAMES = {mage:{idle:6, walk:8, atk:6, sk:6, hit:6, die:6}};
@@ -92,12 +92,12 @@ function snd(type){ if (!S.snd) return; try { AC = AC || new (window.AudioContex
 
 // ───────── 전투 ─────────
 // u: 전진 방향(화면 오른쪽 위), v: 가로 방향. 아군은 뒤에서, 적은 앞에서 보인다.
-const PX = (u, v) => 40 + u*.80 + v*.70, PY = (u, v) => 338 - u*.50 + v*.42;
+const PX = (u, v) => u, PY = (u, v) => v;
 const homeOf = p => ({u:16 + p[0]*58, v:p[1]*60});
 let B = null, fx = [], shake = 0, flash = 0, hold = 0, fury = 0, furyT = 0, stop = 0, combo = 0, comboT = 0;
 const rnd = (a, b) => a + Math.random()*(b - a);
 function mk(side, o){ return Object.assign({side, st:'idle', t:rnd(0, 1), hitT:0, aT:rnd(.2, .8), cd:rnd(1.5, 3), guard:0, alive:true, gone:false, fade:1, done:false}, o); }
-const RESPAWN = 3.5, POST = {u:215, v:85}, SPAWN = i => ({u:-40 - (i % 3)*12, v:20 + (i*47) % 170});
+const RESPAWN = 3.5, POST = {u:270, v:268}, SPAWN = i => { const a = (15 + (i*67 + Math.random()*30) % 150)*Math.PI/180; return {u:270 + Math.cos(a)*(340 + (i % 3)*14), v:240 + Math.sin(a)*290}; };
 const DEPLOY = () => Math.min(8, 3 + Math.floor(S.top/3)), power = u => { const s = stats(u); return s.hp*.2 + s.at*8; };
 const squad = () => S.units.slice().sort((a, b) => power(b) - power(a) || a.id - b.id).slice(0, DEPLOY());
 function ally(un, i){ const s = stats(un), c = CLS[un.cls], p = SPAWN(i); return mk(0, {un, c, img:c.img, ax:c.ax, mhp:s.hp, hp:s.hp, at:s.at, u:p.u, v:p.v, lane:p.v, rt:0}); }
@@ -106,7 +106,7 @@ function startStep(n){ // 몬스터는 제자리에 서고, 용병은 계속 나
   B = {n, ents:old, proj:[], phase:'fight', t:0, boss:n % 10 === 0, limit:0, kills:0, gap:0};
   sq.forEach((un, i) => { if (!old.some(e => e.un === un)) B.ents.push(ally(un, i)); });
   const m = MON[B.boss ? 'warden' : 'ghoul'], two = !B.boss && (n*7 + 3) % 10 < 4, hp = Math.round(m.hp*STG.hp(n)*(two ? .6 : 1));
-  for (const o of two ? [[-34, -84], [34, 84]] : [[0, 0]]) B.ents.push(mk(1, {c:m, img:m.img, ax:m.ax, mhp:hp, hp, at:m.at*STG.at(n)*(two ? .7 : 1), u:POST.u + 260 + o[0], v:POST.v + o[1], hu:POST.u + o[0], hv:POST.v + o[1], boss:m.boss}));
+  for (const o of two ? [[-98, -14], [98, 14]] : [[0, 0]]) B.ents.push(mk(1, {c:m, img:m.img, ax:m.ax, mhp:hp, hp, at:m.at*STG.at(n)*(two ? .7 : 1), u:POST.u + o[0], v:POST.v + o[1] - 330, hu:POST.u + o[0], hv:POST.v + o[1], boss:m.boss}));
   if (waveOf(n) === 1) log('스테이지 ' + stageOf(n) + ' 시작!'); if (B.boss) log('보스전이 시작되었습니다!', 1);
   if (B.boss){ B.limit = STG.bossTime + rel(3); say('보스 등장!', '제한시간 안에 적을 물리치세요'); shake = .4; }
   hud(); }
@@ -129,7 +129,7 @@ function decide(e){ // 매크로: 위에서부터 조건이 맞고 쓸 수 있�
 const covered = un => false && !!un && !!un.pos && S.units.some(o => o !== un && o.pos && o.pos[1] === un.pos[1] && o.pos[0] > un.pos[0] && (!B || B.ents.some(e => e.un === o && e.alive)));
 function setSt(e, st){ if (e.st !== st){ e.st = st; e.t = 0; } }
 function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1.1)*(src.side === 0 && furyT > 0 ? 1.3 : 1), crit = src.side === 0 && (src.un ? Math.random()*100 < stats(src.un).cr : Math.random() < .08); if (crit) d *= 1.8; if (t.guard > 0) d *= .5; if (t.side === 0 && covered(t.un)) d *= .7; d = Math.max(1, Math.round(d));
-  t.hp -= d; t.hitT = .18; if (t.side === 1 && !t.boss){ t.u += 5; } if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); } fx.push({k:'num', u:t.u + (t.side ? rnd(-30, 30) : 0), v:t.v, h:t.side ? t.c.tall*.75 + rnd(-20, 20) : 46, t:0, s:crit ? d + '!' : '' + d, c:src.tap ? '#ffb86a' : t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u + (t.side ? rnd(-20, 20) : 0), v:t.v, h:t.side ? t.c.tall*.4 + rnd(-25, 25) : 22, t:0});
+  t.hp -= d; t.hitT = .18; if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); } fx.push({k:'num', u:t.u + (t.side ? rnd(-30, 30) : 0), v:t.v, h:t.side ? t.c.tall*.75 + rnd(-20, 20) : 34, t:0, s:crit ? d + '!' : '' + d, c:src.tap ? '#ffb86a' : t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u + (t.side ? rnd(-20, 20) : 0), v:t.v, h:t.side ? t.c.tall*.4 + rnd(-25, 25) : 14, t:0});
   if (t.hp <= 0){ t.hp = 0; t.alive = false; t.rt = RESPAWN; setSt(t, 'die'); snd('die');
     if (t.side === 1){ B.kills++; const it = dropItem(B.n, t.boss); if (it){ log('[획득] ' + eqName(it), 1); fx.push({k:'num', u:t.u, v:t.v, t:-.15, s:eqName(it), c:RAR[it.r][1]}); snd('coin'); } fury = Math.min(100, fury + (t.boss ? 50 : 14)); combo++; comboT = 2.2; stop = Math.max(stop, t.boss ? .25 : .035); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#f4e6c8', r:30}); const g = STG.gold(B.n)*(t.boss ? 12 : 1)*(1 + rel(2)/100); gain(g); for (let i = 0; i < (t.boss ? 10 : 3); i++) fx.push({k:'coin', u:t.u, v:t.v, t:-i*.05, dx:rnd(-30, 30), dy:rnd(-50, -20)}); if (t.boss){ shake = .6; flash = .5; } } }
   else if (t.st !== 'atk' && t.st !== 'sk' && !t.boss) setSt(t, 'hit'); }
@@ -152,15 +152,15 @@ function step(dt){
       const du = e.hu - e.u, dv = e.hv - e.v, hd = Math.hypot(du, dv); if (hd > 4){ setSt(e, 'walk'); const s = Math.min(hd, 260*dt); e.u += du/hd*s; e.v += dv/hd*s; continue; }
       e.aT -= dt; const t = pickTarget(e, 'near'); if (t && dist(e, t) <= e.c.range && e.aT <= 0){ e.tg = t; e.done = false; setSt(e, 'atk'); } else if (e.st !== 'idle') setSt(e, 'idle'); continue; }
     e.aT -= dt*(furyT > 0 ? 2 : 1); const dc = decide(e), t = dc.t;
-    if (!t || B.phase !== 'fight'){ if (e.u < 30){ setSt(e, 'walk'); e.u += e.c.spd*dt; } else setSt(e, 'idle'); continue; }
-    const d = dist(e, t), rg = e.c.range + (t.boss ? 66 : 38);
+    if (!t || B.phase !== 'fight'){ const cu = POST.u - e.u, cv2 = POST.v + 40 - e.v, cd = Math.hypot(cu, cv2); if (cd > 190){ setSt(e, 'walk'); e.flip = cu < 0; e.u += cu/cd*e.c.spd*dt; e.v += cv2/cd*e.c.spd*dt; } else setSt(e, 'idle'); continue; }
+    e.flip = t.u < e.u; const d = dist(e, t), rg = e.c.range + (t.boss ? 74 : 50);
     if (d <= rg && Math.hypot(t.u - t.hu, t.v - t.hv) < 60){ if (e.aT <= 0){ e.tg = t; e.done = false; if (dc.a === 'sk'){ setSt(e, 'sk'); e.cd = SKL[e.c.sk].cd*(1 - stats(e.un).cdr/100); fx.push({k:'num', u:e.u, v:e.v, t:-.05, s:SKL[e.c.sk].n, c:'#cdb6ff'}); } else setSt(e, 'atk'); } else if (e.st === 'walk') setSt(e, 'idle'); }
     else if (d <= rg){ setSt(e, 'idle'); }
-    else { setSt(e, 'walk'); const s = e.c.spd*dt, av = t.v + Math.max(-85, Math.min(85, e.lane - t.v)), du = t.u - e.u, dv = av - e.v, d2 = Math.hypot(du, dv) || 1; e.u += du/d2*s; e.v += dv/d2*s; } }
+    else { setSt(e, 'walk'); const s = e.c.spd*dt, du = t.u - e.u, dv = t.v - e.v, d2 = Math.hypot(du, dv) || 1; e.u += du/d2*s; e.v += dv/d2*s; } }
   // 겹침 풀기
-  const L = B.ents.filter(e => e.alive); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++){ const a = L[i], b = L[j], du = b.u - a.u, dv = b.v - a.v, d = Math.hypot(du, dv) || 1, m = a.side !== b.side ? ((a.boss || b.boss) ? 92 : 64) : 16; if (d < m){ const p = (m - d)/2*.8; if (a.side === 0){ a.u -= du/d*p; a.v -= dv/d*p; } if (b.side === 0){ b.u += du/d*p; b.v += dv/d*p; } } }
-  for (const e of L){ e.v = Math.max(-10, Math.min(200, e.v)); }
-  for (const p of B.proj){ p.t += dt; const k = Math.min(1, p.t/p.d); p.u = p.su + (p.tg.u - p.su)*k; p.v = p.sv + (p.tg.v - p.sv)*k; p.h = 30 + ((p.tg.c.tall || 60)*.45 - 30)*k; if (k >= 1){ p.dead = true; p.fn(); } }
+  const L = B.ents.filter(e => e.alive); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++){ const a = L[i], b = L[j], du = b.u - a.u, dv = b.v - a.v, d = Math.hypot(du, dv) || 1, m = a.side !== b.side ? ((a.boss || b.boss) ? 70 : 46) : 12; if (d < m){ const p = (m - d)/2*.8; if (a.side === 0){ a.u -= du/d*p; a.v -= dv/d*p; } if (b.side === 0){ b.u += du/d*p; b.v += dv/d*p; } } }
+  
+  for (const p of B.proj){ p.t += dt; const k = Math.min(1, p.t/p.d); p.u = p.su + (p.tg.u - p.su)*k; p.v = p.sv + (p.tg.v - p.sv)*k; p.h = 20 + ((p.tg.c.tall || 60)*.45 - 20)*k; if (k >= 1){ p.dead = true; p.fn(); } }
   B.proj = B.proj.filter(p => !p.dead); B.ents = B.ents.filter(e => !e.gone);
   for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .7 : f.k === 'ring' ? .5 : f.k === 'slash' ? .22 : f.k === 'tap' ? .32 : .25));
   shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
@@ -170,11 +170,11 @@ function step(dt){
   else { B.gap -= dt; if (B.gap <= 0) startStep(B.next); } }
 function act(e){ const t = e.tg; if (!t) return;
   if (e.st === 'sk'){ const k = e.c.sk;
-    if (k === 'guard'){ e.guard = 5; fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#c9d6ff', r:34}); snd('cast'); }
-    if (k === 'burst'){ snd('cast'); B.proj.push({su:e.u + 8, sv:e.v, u:e.u, v:e.v, h:30, tg:t, t:0, d:.2, big:1, fn(){ snd('boom'); shake = Math.max(shake, .18); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#cdb6ff', r:78}); for (const x of foes(e)) if (dist(x, t) < 80) hurt(e, x, 2.2); }}); }
+    if (k === 'guard'){ e.guard = 5; fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#c9d6ff', r:20}); snd('cast'); }
+    if (k === 'burst'){ snd('cast'); B.proj.push({su:e.u, sv:e.v, u:e.u, v:e.v, h:20, tg:t, t:0, d:.2, big:1, fn(){ snd('boom'); shake = Math.max(shake, .18); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#cdb6ff', r:78}); for (const x of foes(e)) if (dist(x, t) < 80) hurt(e, x, 2.2); }}); }
     return; }
   if (e.c.melee || e.side === 1){ snd(e.side ? 'hit' : 'slash'); if (e.side === 0) fx.push({k:'slash', u:t.u, v:t.v, t:0}); if (e.boss){ shake = .25; fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#e0c9a0', r:46}); for (const x of foes(e)) if (dist(x, t) < 34) hurt(e, x, 1); } else if (t.alive && dist(e, t) < e.c.range + 40) hurt(e, t, 1); }
-  else { snd('cast'); B.proj.push({su:e.u + 14, sv:e.v, u:e.u, v:e.v, h:30, tg:t, t:0, d:Math.max(.1, dist(e, t)/700), fn(){ snd('hit'); hurt(e, t, 1); }}); } }
+  else { snd('cast'); B.proj.push({su:e.u, sv:e.v, u:e.u, v:e.v, h:20, tg:t, t:0, d:Math.max(.1, dist(e, t)/700), fn(){ snd('hit'); hurt(e, t, 1); }}); } }
 function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; S.gem += B.boss ? 100 : 10; log('[보상] 혼정 +' + (B.boss ? 100 : 10)); if (n % 2 === 0 || B.boss){ const it = dropItem(n, B.boss, true); if (it) log('[획득] ' + eqName(it), 1); } }
   if (B.boss){ say('보스 격파', firstEver ? '혼정 +100 · 유물 메뉴에서 환생할 수 있습니다' : ''); snd('win'); } else if (first) snd('coin');
   B.phase = 'gap'; B.gap = B.boss ? 1.5 : .45; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
@@ -183,19 +183,21 @@ let msgT = 0; function say(a, b){ const m = document.getElementById('msg'); m.in
 
 // ───────── 그리기 ─────────
 const cv = document.getElementById('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
-function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), Y = Math.round(PY(e.u, e.v)), sc = SC*(e.c.sc || 1);
-  g.globalAlpha = .38*e.fade; g.fillStyle = '#05030a'; g.beginPath(); g.ellipse(X, Y + 1, e.boss ? 78 : e.side ? 42 : 11, e.boss ? 24 : e.side ? 13 : 4, 0, 0, 7); g.fill(); g.globalAlpha = e.fade;
+function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), Y = Math.round(PY(e.u, e.v)), sc = e.c.sc || SC;
+  g.globalAlpha = .38*e.fade; g.fillStyle = '#05030a'; g.beginPath(); g.ellipse(X, Y + 1, e.boss ? 84 : e.side ? 46 : 8, e.boss ? 30 : e.side ? 17 : 3.5, 0, 0, 7); g.fill(); g.globalAlpha = e.fade;
   if (!im){ g.fillStyle = e.side ? '#7a5a4a' : '#6a4a7a'; g.fillRect(X - 12, Y - 60, 24, 60); g.globalAlpha = 1; return; }
   const A = ANIM[e.st], nf = (FRAMES[e.img] && FRAMES[e.img][e.st]) || A[1]; let f = Math.floor(e.t*A[2]);
   if (e.st === 'idle' || e.st === 'walk') f %= nf; else if (e.st === 'atk' || e.st === 'sk') f = Math.min(nf - 1, Math.floor(e.t/(e.st === 'sk' ? SK_D : ATK_D)*nf)); else f = Math.min(nf - 1, f);
   const cw = e.c.cw || CW, ch = e.c.ch || CH, row = e.st === 'hit' && nf === 6 ? 4 : A[0], dx = X - cw*e.ax*sc, dy = Y - (ch - 4)*sc;
+  if (e.flip){ g.save(); g.translate(X, 0); g.scale(-1, 1); g.translate(-X, 0); }
   g.drawImage(im, f*cw, row*ch, cw, ch, dx, dy, cw*sc, ch*sc); if (e.hitT > .12){ g.globalAlpha = e.side ? .12 : .45; g.drawImage(IMG[e.img + '_w'], f*cw, row*ch, cw, ch, dx, dy, cw*sc, ch*sc); g.globalAlpha = e.fade; }
-  if (e.guard > 0){ g.globalAlpha = .5 + .2*Math.sin(B.t*10); g.strokeStyle = '#c9d6ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(X, Y - 1, 15, 6, 0, 0, 7); g.stroke(); }
-  if (e.side === 0 && e.alive && furyT > 0){ g.globalAlpha = .55 + .25*Math.sin(B.t*14); g.strokeStyle = '#ffcf7a'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, 13, 5, 0, 0, 7); g.stroke(); }
+  if (e.flip) g.restore();
+  if (e.guard > 0){ g.globalAlpha = .5 + .2*Math.sin(B.t*10); g.strokeStyle = '#c9d6ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(X, Y - 1, 10, 4.5, 0, 0, 7); g.stroke(); }
+  if (e.side === 0 && e.alive && furyT > 0){ g.globalAlpha = .55 + .25*Math.sin(B.t*14); g.strokeStyle = '#ffcf7a'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, 9, 4, 0, 0, 7); g.stroke(); }
   g.globalAlpha = 1;
-  if (e.alive && e.side === 0 && e.hp < e.mhp){ const w = 22, top = Y - (e.img === 'mage' ? 70 : 60); g.fillStyle = '#0b080e'; g.fillRect(X - w/2 - 1, top - 1, w + 2, 5); g.fillStyle = e.side ? '#b8404a' : '#86b56c'; g.fillRect(X - w/2, top, w*e.hp/e.mhp, 3); } }
+  if (e.alive && e.side === 0 && e.hp < e.mhp){ const w = 14, top = Y - (e.img === 'mage' ? 45 : 39); g.fillStyle = '#0b080e'; g.fillRect(X - w/2 - 1, top - 1, w + 2, 5); g.fillStyle = e.side ? '#b8404a' : '#86b56c'; g.fillRect(X - w/2, top, w*e.hp/e.mhp, 3); } }
 function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0, sy = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0; g.translate(sx, sy);
-  if (IMG.bg) g.drawImage(IMG.bg, -6, -58, 552, 552); else { const gr = g.createLinearGradient(0, 0, 0, 540); gr.addColorStop(0, '#15101c'); gr.addColorStop(1, '#2a2233'); g.fillStyle = gr; g.fillRect(-6, -6, 552, 552); }
+  if (IMG.ground) g.drawImage(IMG.ground, -6, -58, 552, 552); else { const gr = g.createLinearGradient(0, 0, 0, 540); gr.addColorStop(0, '#15101c'); gr.addColorStop(1, '#2a2233'); g.fillStyle = gr; g.fillRect(-6, -6, 552, 552); }
   if (!B) return;
   if (tab === 'form'){ g.globalAlpha = .5; for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++){ const h = homeOf([x, y]); g.strokeStyle = '#c2a363'; g.lineWidth = 1; g.beginPath(); const q = (du, dv) => [PX(h.u + du, h.v + dv), PY(h.u + du, h.v + dv)]; let p = q(-26, -26); g.moveTo(p[0], p[1]); for (const d of [[26, -26], [26, 26], [-26, 26], [-26, -26]]){ p = q(d[0], d[1]); g.lineTo(p[0], p[1]); } g.stroke(); } g.globalAlpha = 1; }
   const L = B.ents.slice().sort((a, b) => (a.alive - b.alive) || (PY(a.u, a.v) - PY(b.u, b.v))); for (const e of L) drawEnt(e);
