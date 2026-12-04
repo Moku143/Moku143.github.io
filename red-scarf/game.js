@@ -146,10 +146,17 @@ function whiten(im){ const c = document.createElement('canvas'); c.width = im.wi
 const ANIM = {idle:[0, 6, 6], walk:[1, 6, 9], atk:[2, 6, 11], sk:[3, 6, 9], hit:[4, 3, 10], die:[5, 3, 6]};
 const FRAMES = {mage:{idle:6, walk:8, atk:6, sk:6, hit:6, die:6}};
 let AC = null; const BUF = {}, SLAST = {};
-const SFX = {slash:['slash1','slash2','slash3', .5], hit:['hit1','hit2','hit3', .55], cast:['cast1','cast2', .45], boom:['boom1','boom2', .6], smash:['smash1','smash2', .7], die:['die1','die2', .6], roar:['roar1','roar2', .8], coin:['coin1','coin2','coin3', .4], up:['up1','up2', .55], click:['click1', .4], crit:['crit1', .6]};
+const SFX = {slash:['slash1','slash2','slash3', .5], hit:['hit1','hit2','hit3', .55], cast:['cast1','cast2', .45], boom:['boom1','boom2', .6], smash:['smash1','smash2', .7], die:['die1','die2', .6], roar:['roar1','roar2', .8], coin:['coin1','coin2','coin3', .4], up:['up1','up2', .55], click:['click1', .4], crit:['crit1', .6], win:['win1', .5]};
 function loadSfx(){ const names = new Set(); for (const k in SFX) SFX[k].slice(0, -1).forEach(n => names.add(n)); names.forEach(n => fetch('a/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); return new Promise((ok, no) => AC.decodeAudioData(b, ok, no)); }).then(d => BUF[n] = d).catch(() => {})); }
+// 배경음악: 파일 앞뒤에 0.5초씩 같은 곡을 덧대 두었으므로, 0.25초 지점부터 곡 길이만큼만 돌리면 이음매가 없다
+const MUS = {battle:[98.4615, .30], boss:[61.9355, .34]}, MB = {}; let musCur = null, musG = null, musS = null;
+function loadBgm(){ for (const k in MUS) fetch('a/bgm_' + k + '.mp3').then(r => r.arrayBuffer()).then(b => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); return new Promise((ok, no) => AC.decodeAudioData(b, ok, no)); }).then(d => MB[k] = d).catch(() => {}); }
+function bgm(){ if (!AC || AC.state !== 'running') return; let want = !S.snd || document.hidden ? null : B && B.boss && B.phase === 'fight' ? 'boss' : 'battle'; if (want && !MB[want]) want = MB.battle ? 'battle' : null; if (want === musCur) return;
+  const t = AC.currentTime; if (musS){ const g0 = musG, s0 = musS; g0.gain.cancelScheduledValues(t); g0.gain.setValueAtTime(g0.gain.value, t); g0.gain.linearRampToValueAtTime(0, t + .7); try { s0.stop(t + .75); } catch(e){} musS = musG = null; }
+  musCur = want; if (!want) return; const s2 = AC.createBufferSource(), g2 = AC.createGain(); s2.buffer = MB[want]; s2.loop = true; s2.loopStart = .25; s2.loopEnd = .25 + MUS[want][0]; g2.gain.setValueAtTime(0, t); g2.gain.linearRampToValueAtTime(MUS[want][1], t + (want === 'boss' ? .4 : 1.2)); s2.connect(g2); g2.connect(AC.destination); s2.start(t, .25); musS = s2; musG = g2; }
+addEventListener('pointerdown', () => { if (AC && AC.state === 'suspended' && S.snd) AC.resume(); }, true);
 function snd(type){ if (!S.snd) return; const now = performance.now(); if (now - (SLAST[type] || 0) < 55) return; SLAST[type] = now;
-  const def = SFX[type]; if (def && AC){ const n = def[Math.floor(Math.random()*(def.length - 1))], b = BUF[n]; if (b){ try { if (AC.state === 'suspended') AC.resume(); const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = b; src.playbackRate.value = .92 + Math.random()*.16; g.gain.value = def[def.length - 1]; src.connect(g); g.connect(AC.destination); src.start(); } catch(e){} return; } }
+  const def = SFX[type]; if (def && AC){ const n = def[Math.floor(Math.random()*(def.length - 1))], b = BUF[n]; if (b){ try { if (AC.state === 'suspended') AC.resume(); const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = b; src.playbackRate.value = type === 'win' ? 1 : .92 + Math.random()*.16; g.gain.value = def[def.length - 1]; src.connect(g); g.connect(AC.destination); src.start(); } catch(e){} return; } }
   if (!{hit:1, slash:1, cast:1, boom:1, coin:1, up:1, die:1, win:1, lose:1}[type]) type = type === 'smash' || type === 'roar' ? 'boom' : 'hit';
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.connect(g); g.connect(AC.destination);
   const P = {hit:['square', 150, 60, .08, .05], slash:['sawtooth', 500, 120, .09, .04], cast:['triangle', 500, 1200, .25, .05], boom:['sawtooth', 120, 30, .35, .09], coin:['square', 900, 1400, .07, .03], up:['triangle', 400, 900, .2, .06], die:['square', 200, 40, .25, .05], win:['triangle', 500, 1000, .5, .07], lose:['sawtooth', 300, 60, .7, .06]}[type];
@@ -205,7 +212,7 @@ function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1
 let rateAcc = 0, rateT = 0;
 function gain(g){ S.gold += g; rateAcc += g; }
 function step(dt){
-  if (!B) return; B.t += dt;
+  bgm(); if (!B) return; B.t += dt;
   rateT += dt; if (rateT > 10){ S.rate = S.rate*.7 + rateAcc/rateT*.3; rateAcc = rateT = 0; }
   furyT = Math.max(0, furyT - dt); if (hold > 0) hold -= dt; comboT -= dt; if (comboT <= 0) combo = 0;
   const mv = B.march > 0 ? Math.min(B.march, 400*dt) : 0; if (mv){ B.march -= mv; scroll += mv; for (const e of B.ents) if (e.side === 1 || !e.alive) e.v += mv; for (const f of fx) if (f.v != null) f.v += mv; else if (f.y != null && f.k !== 'tap') f.y += mv; }
@@ -482,4 +489,4 @@ function boot(){ S = load() || fresh(); fit(); const away = Math.min(8*3600, (Da
   startStep(S.step); ui(); requestAnimationFrame(frame); setInterval(save, 5000);
   if (away > 60 && off > 0){ S.gold += off; pop('<h3>자리 비운 동안</h3><p>' + Math.floor(away/60) + '분 동안 용병단이 싸웠습니다.</p><p>' + ico('gold') + ' <b style="color:var(--gold)">+' + fmt(off) + '</b></p><div class="row2"><button class="bt g" onclick="shut()">받기</button></div>'); } }
 window.__dbg = { get S(){ return S; }, get B(){ return B; }, get fury(){ return fury; }, get hold(){ return hold; }, step, startStep, reset(){ try { localStorage.removeItem(KEY); } catch(e){} S = fresh(); B = null; hold = 0; fury = 0; startStep(1); ui(); } };
-loadImgs(boot); loadSfx();
+loadImgs(boot); loadSfx(); loadBgm();
