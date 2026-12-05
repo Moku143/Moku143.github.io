@@ -146,7 +146,7 @@ function whiten(im){ const c = document.createElement('canvas'); c.width = im.wi
 const ANIM = {idle:[0, 6, 6], walk:[1, 6, 9], atk:[2, 6, 11], sk:[3, 6, 9], hit:[4, 3, 10], die:[5, 3, 6]};
 const FRAMES = {mage:{idle:6, walk:8, atk:6, sk:6, hit:6, die:6}};
 let AC = null; const BUF = {}, SLAST = {};
-const SFX = {slash:['slash1','slash2','slash3', .5], hit:['hit1','hit2','hit3', .55], cast:['cast1','cast2', .45], boom:['boom1','boom2', .6], smash:['smash1','smash2', .7], die:['die1','die2', .6], roar:['roar1','roar2', .8], coin:['coin1','coin2','coin3', .4], up:['up1','up2', .55], click:['click1', .4], crit:['crit1', .6], win:['win1', .5]};
+const SFX = {slash:['slash1','slash2','slash3', .5], hit:['hit1','hit2','hit3', .55], cast:['cast1','cast2', .45], boom:['boom1','boom2', .6], smash:['smash1','smash2', .7], die:['die1','die2', .6], roar:['roar1','roar2', .8], coin:['coin1','coin2','coin3', .4], up:['up1','up2', .55], click:['click1', .4], crit:['crit1', .6]};
 function loadSfx(){ const names = new Set(); for (const k in SFX) SFX[k].slice(0, -1).forEach(n => names.add(n)); names.forEach(n => fetch('a/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); return new Promise((ok, no) => AC.decodeAudioData(b, ok, no)); }).then(d => BUF[n] = d).catch(() => {})); }
 // 배경음악: 파일 앞뒤에 0.5초씩 같은 곡을 덧대 두었으므로, 0.25초 지점부터 곡 길이만큼만 돌리면 이음매가 없다
 const MUS = {battle:[98.4615, .30], boss:[61.9355, .34]}, MB = {}; let musCur = null, musG = null, musS = null;
@@ -489,4 +489,4 @@ function boot(){ S = load() || fresh(); fit(); const away = Math.min(8*3600, (Da
   startStep(S.step); ui(); requestAnimationFrame(frame); setInterval(save, 5000);
   if (away > 60 && off > 0){ S.gold += off; pop('<h3>자리 비운 동안</h3><p>' + Math.floor(away/60) + '분 동안 용병단이 싸웠습니다.</p><p>' + ico('gold') + ' <b style="color:var(--gold)">+' + fmt(off) + '</b></p><div class="row2"><button class="bt g" onclick="shut()">받기</button></div>'); } }
 window.__dbg = { get S(){ return S; }, get B(){ return B; }, get fury(){ return fury; }, get hold(){ return hold; }, step, startStep, reset(){ try { localStorage.removeItem(KEY); } catch(e){} S = fresh(); B = null; hold = 0; fury = 0; startStep(1); ui(); } };
-loadImgs(boot); loadSfx(); loadBgm();
+loadImgs(boot); loadSfx();
