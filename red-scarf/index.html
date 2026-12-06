@@ -53,7 +53,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #bChest{position:absolute;right:6px;bottom:104px;width:96px;display:none;flex-direction:column;align-items:center;font-size:11px;color:#ffd86a;text-shadow:0 1px 0 #000}
 #bChest .dc{width:56px;height:56px;background-size:896px 336px;filter:drop-shadow(0 0 6px #ffe9a0)}
 #bChest b{position:absolute;left:8px;top:22px;font-size:16px;color:#fff3c0;text-shadow:0 1px 0 #000}
-#bArena{position:absolute;right:8px;bottom:40px;width:82px;height:50px;border-radius:8px;background:linear-gradient(#3a6a8a,#1a3044);border:2px solid #8ab8d8;font-size:13px;font-weight:800;color:#e8f4ff;opacity:.55}
+#glbar{position:absolute;left:6px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;width:300px}#glbar button{position:relative;width:54px;height:54px;border-radius:8px;border:2px solid #5a4a28;background:#141418;overflow:hidden;font-size:10px;color:#fff;text-shadow:0 1px 0 #000;padding:0}#glbar button i{position:absolute;left:0;right:0;bottom:0;background:#ff4fa088}#glbar button span{position:relative;z-index:2;display:block;line-height:1.1;padding:2px}#glbar button.rdy{border-color:#ffd24a;box-shadow:0 0 10px #ffd24a}#dtimer{position:absolute;left:0;right:0;top:40px;text-align:center;font-size:20px;color:#ffd24a;text-shadow:0 2px 0 #000;pointer-events:none;display:none}#bArena{position:absolute;right:8px;bottom:40px;width:82px;height:50px;border-radius:8px;background:linear-gradient(#3a6a8a,#1a3044);border:2px solid #8ab8d8;font-size:13px;font-weight:800;color:#e8f4ff;opacity:.55}
 #band{position:absolute;left:0;right:0;top:290px;height:56px;display:none;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(90deg,transparent,#000c 18%,#000c 82%,transparent);pointer-events:none}
 #band b{font-size:28px;color:#fff;letter-spacing:1px;font-weight:600}
 #band small{font-size:11px;color:#e85a8a}
@@ -211,14 +211,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div id="party"><div class="pt">출전 유닛 <span id="pCnt"></span></div><div id="plist"></div></div>
     <div id="rbar"><button id="bPause" aria-label="일시정지">❚❚</button><button id="bSet" aria-label="설정">⚙</button><button id="bLog" aria-label="전투 기록">≡</button><button id="bSpd" aria-label="배속">x1</button></div>
     <button id="bChest" aria-label="아이템 상자 모두 줍기"><i class="dc"></i><b id="chN">0</b><span>상자 모두 줍기</span></button>
-    <button id="bArena" aria-label="아레나 준비 중">아레나</button>
+    <div id="glbar"></div><div id="dtimer"></div><button id="bArena" aria-label="아레나 준비 중">아레나</button>
     <div id="band"><b id="bandT"></b><small id="bandS"></small></div>
   </div>
   <div id="nav">
     <button data-p="unit"><i class="ic" style="--i:0"></i>유니트<span class="badge" id="bdUnit"></span></button>
     <button data-p="item"><i class="ic" style="--i:1"></i>아이템<span class="badge" id="bdItem"></span></button>
     <button data-p="quest"><i class="ic" style="--i:2"></i>퀘스트<span class="badge" id="bdQuest"></span></button>
-    <button data-p="shop"><i class="dc" style="width:22px;height:22px;background-size:352px 132px;background-position:-286px -22px"></i>상점<span class="badge" id="bdShop"></span></button>
+    <button data-p="shop"><i class="dc" style="width:22px;height:22px;background-size:352px 198px;background-position:-330px -154px"></i>상점<span class="badge" id="bdShop"></span></button>
   </div>
   <div id="panel"><div id="pbody"></div><button id="pclose">닫기</button></div>
   <div id="pop"><div class="pbox"></div></div>
