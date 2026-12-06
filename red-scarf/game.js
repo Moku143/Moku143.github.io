@@ -106,7 +106,7 @@ let S;
 function fresh(){ const s = {v:VER, gold:0, gem:300, soul:0, step:1, best:0, auto:true, speed:1, snd:true, nid:1, units:[], relic:[0,0,0,0,0,0,0,0], rebirth:0, rate:0, t:Date.now(), mul:1, q:0, top:0, c:{lv:0, hire:0, fury:0, macro:0, relic:0, tap:0, tree:0}, inv:[], iid:1, tap:1, qd:[]};
   for (const cls of ['sword', 'mage']) s.units.push({id:s.nid++, kind:'base', cls, lv:1, star:1, build:[], eq:{}}); return s; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
-function save(){ try { S.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+function save(){ try { if (!document.hidden) S.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
 const rel = i => S.relic[i]*RELIC[i].per;
 const itemOf = id => S.inv.find(i => i.id === id), ownerOf = id => S.units.find(u => Object.values(u.eq).includes(id));
 const nameOf = u => u.kind === 'hero' ? HERO[u.hid].n : CLS[u.cls].n, gradeOf = u => u.kind === 'hero' ? HERO[u.hid].g : -1;
@@ -121,7 +121,7 @@ function stats(u){ const c = CLS[u.cls], L = u.lv - 1, T = tre(u), b = Object.as
   return {hp:Math.round(c.hp*(1 + c.hg*L)*m*(1 + rel(1)/100)*(1 + b.hp/100)), at:c.at*(1 + c.ag*L)*m*(1 + rel(0)/100)*(1 + b.at/100), cr:5 + rel(6) + b.cr, cdr:Math.min(60, rel(4) + b.cdr),
     as:c.as/(1 + b.as/100), range:c.range + b.range, dr:b.dr, skm:1 + b.sk/100, entry:u.kind === 'hero' ? 1 : ENTRY0[u.cls] + b.entry, rsp:Math.max(1, RESPAWN - b.rsp), sk:T.sk, skl:T.skl, f:T.f, regen:b.regen, spd:c.spd*(1 + b.spd/100)}; }
 function dropItem(n, boss, sure){ if (!sure && !boss && Math.random() > .07) return null; const ks = Object.keys(EQK), k = ks[Math.floor(Math.random()*ks.length)], x = Math.random()*100 + (boss ? 30 : 0) + Math.min(15, n*.05), r = x > 96 ? 2 : x > 72 ? 1 : 0, it = {id:S.iid++, k, r, p:0, l:Math.ceil(n/10)};
-  if (S.inv.length >= INV_MAX){ S.gold += sellGold(it); return null; } S.inv.push(it); return it; }
+  return it; }
 const fmt = n => n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : '' + Math.floor(n);
 
 // ───────── 그림·소리 ─────────
@@ -207,10 +207,20 @@ function hurt(src, t, mult){ if (!t.alive) return; let d = src.at*mult*rnd(.9, 1
   if (src.S){ if (src.guard > 0 && src.S.f.guardAtk) d *= 1.4; if (src.buf > 0) d *= 1.25; if (src.S.f.lastStand && src.hp < src.mhp*.3) d *= 1.6; } if (t.vuln > 0) d *= 1.2; if (t.S) d *= 1 - t.S.dr/100; d = Math.max(1, Math.round(d));
   t.hp -= d; if (t.side === 0) t.hitT = .18; else if (!(t.bcd > 0)){ t.hitT = .07; t.bcd = .3; } if (crit){ shake = Math.max(shake, .12); stop = Math.max(stop, .03); snd('crit'); } fx.push({k:'num', u:t.u + (t.side ? rnd(-30, 30) : 0), v:t.v, h:t.side ? t.c.tall*.75 + rnd(-20, 20) : 34, t:0, s:crit ? d + '!' : '' + d, c:src.tap ? '#ffb86a' : t.side ? (crit ? '#ffd87a' : '#f4ece0') : '#e0666f'}); fx.push({k:'spark', u:t.u + (t.side ? rnd(-20, 20) : 0), v:t.v, h:t.side ? t.c.tall*.4 + rnd(-25, 25) : 14, t:0});
   if (t.hp <= 0){ t.hp = 0; t.alive = false; t.rt = t.S ? t.S.rsp : RESPAWN; setSt(t, 'die'); snd('die');
-    if (t.side === 1){ B.kills++; const it = dropItem(B.n, t.boss); if (it){ log('[획득] ' + eqName(it), 1); fx.push({k:'num', u:t.u, v:t.v, t:-.15, s:eqName(it), c:RAR[it.r][1]}); snd('coin'); } fury = Math.min(100, fury + (t.boss ? 50 : 14)); combo++; comboT = 2.2; stop = Math.max(stop, t.boss ? .25 : .035); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#f4e6c8', r:30}); const g = STG.gold(B.n)*(t.boss ? 12 : 1)*(1 + rel(2)/100); gain(g); for (let i = 0; i < (t.boss ? 10 : 3); i++) fx.push({k:'coin', u:t.u, v:t.v, t:-i*.05, dx:rnd(-30, 30), dy:rnd(-50, -20)}); if (t.boss){ shake = .6; flash = .5; snd('boom'); for (let i = 0; i < 4; i++) fx.push({k:'spr', img:'fx_boom', row:0, n:12, cw:128, ch:128, u:t.u + rnd(-60, 60), v:t.v, h:rnd(20, 150), t:-i*.12, d:.6, sc:1.6}); } } }
+    if (t.side === 1){ B.kills++; const it = dropItem(B.n, t.boss); if (it){ drop('item', it, t.u, t.v); fx.push({k:'num', u:t.u, v:t.v, t:-.15, s:eqName(it), c:RAR[it.r][1]}); } fury = Math.min(100, fury + (t.boss ? 50 : 14)); combo++; comboT = 2.2; stop = Math.max(stop, t.boss ? .25 : .035); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#f4e6c8', r:30}); const g = STG.gold(B.n)*(t.boss ? 12 : 1)*(1 + rel(2)/100); drop('gold', g, t.u, t.v, t.boss ? 10 : 3); if (t.boss){ shake = .6; flash = .5; snd('boom'); for (let i = 0; i < 4; i++) fx.push({k:'spr', img:'fx_boom', row:0, n:12, cw:128, ch:128, u:t.u + rnd(-60, 60), v:t.v, h:rnd(20, 150), t:-i*.12, d:.6, sc:1.6}); } } }
   else if (t.side === 0 && t.st !== 'atk' && t.st !== 'sk') setSt(t, 'hit'); }
 let rateAcc = 0, rateT = 0;
 function gain(g){ S.gold += g; rateAcc += g; }
+const DROPS = [], loot = () => S.loot || (S.loot = {gold:0, gem:0, items:[]});
+function piece(k, x, y, it){ if (DROPS.length >= 90) return; DROPS.push({k, it, sx:x, sy:y, x:Math.max(40, Math.min(430, x + rnd(-70, 70))), y:Math.max(170, Math.min(385, y + rnd(-6, 70))), t:-Math.random()*.12, fly:-1}); }
+function drop(k, amt, u, v, it){ const L = loot(), x = PX(u, v), y = PY(u, v); if (k === 'gold'){ L.gold += amt; rateAcc += amt; for (let i = 0; i < (it || 3); i++) piece('gold', x, y); } else if (k === 'gem'){ L.gem += amt; for (let i = 0; i < Math.min(6, amt); i++) piece('gem', x, y); } else { L.items.push(amt); piece('item', x, y, amt); } }
+function collect(){ const L = loot(); if (!L.gold && !L.gem && !L.items.length) return; let sold = 0, got = 0; for (const it of L.items){ if (S.inv.length >= INV_MAX) sold += sellGold(it); else { S.inv.push(it); got++; } }
+  const gold = Math.floor(L.gold + sold), P = []; S.gold += L.gold + sold; S.gem += L.gem; if (gold) P.push('금화 +' + fmt(gold)); if (L.gem) P.push('혼정 +' + L.gem); if (got) P.push('장비 ' + got + '개'); if (sold) P.push('가방 가득 · ' + (L.items.length - got) + '개 분해');
+  for (const p of DROPS) if (p.fly < 0){ p.fly = 0; p.fx = p.x; p.fy = p.y; } S.loot = {gold:0, gem:0, items:[]}; fx.push({k:'sum', s:P.join('   '), t:0}); log('[획득] ' + P.join(' · '), 1); snd('coin'); save(); ui(); }
+function awayPay(){ const sec = Math.min(8*3600, (Date.now() - S.t)/1000); S.t = Date.now(); if (sec < 60) return; const gold = Math.floor(sec*S.rate*.5), its = []; for (let i = 0; i < Math.min(8, Math.floor(sec/1800)); i++){ const it = dropItem(S.step, false, true); if (S.inv.length < INV_MAX){ S.inv.push(it); its.push(it); } }
+  if (!gold && !its.length) return; S.gold += gold; const h = Math.floor(sec/3600), m = Math.floor(sec % 3600/60); save();
+  pop('<h3>방치 보상</h3><p>' + (h ? h + '시간 ' : '') + m + '분 동안 용병단이 싸웠습니다.' + (sec >= 8*3600 ? '<br><small>방치 보상은 최대 8시간까지 쌓입니다</small>' : '') + '</p><p>' + ico('gold') + ' <b style="color:var(--gold)">+' + fmt(gold) + '</b></p>' + (its.length ? '<p>' + its.map(it => '<span style="color:' + RAR[it.r][1] + '">' + eqName(it) + '</span>').join('<br>') + '</p>' : '') + '<div class="row2"><button class="bt g" onclick="shut();ui()">받기</button></div>'); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (S) awayPay(); });
 function step(dt){
   bgm(); if (!B) return; B.t += dt;
   rateT += dt; if (rateT > 10){ S.rate = S.rate*.7 + rateAcc/rateT*.3; rateAcc = rateT = 0; }
@@ -249,7 +259,8 @@ function step(dt){
       if (k >= 1){ p.dead = true; const v = p.vf; light(v.hit, v.tint, a.x, a.y, v.hsc); if (v.spark && IMG.fx_spark) fx.push({k:'spr', img:'fx_spark', row:0, n:7, cw:32, ch:32, x:a.x, y:a.y, t:0, d:.35, sc:2.4, add:1}); if (v.boom) fx.push({k:'spr', img:v.boom, row:0, n:12, cw:128, ch:128, x:a.x, y:a.y, t:0, d:.5, sc:1.5}); p.fn(a); } continue; }
     if (k >= 1){ p.dead = true; p.fn(); } }
   B.proj = B.proj.filter(p => !p.dead); B.ents = B.ents.filter(e => !e.gone);
-  for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .7 : f.k === 'ring' ? .5 : f.k === 'slash' ? .22 : f.k === 'tap' ? .32 : f.k === 'spr' ? f.d : f.k === 'claw' ? .34 : .25));
+  for (const p of DROPS){ p.t += dt; if (p.fly >= 0) p.fly += dt; } for (let i = DROPS.length - 1; i >= 0; i--) if (DROPS[i].fly > .38) DROPS.splice(i, 1);
+  for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < (f.k === 'sum' ? 1.9 : f.k === 'num' ? .8 : f.k === 'coin' ? .7 : f.k === 'ring' ? .5 : f.k === 'slash' ? .22 : f.k === 'tap' ? .32 : f.k === 'spr' ? f.d : f.k === 'claw' ? .34 : .25));
   shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
   if (B.phase === 'fight'){
     if (B.boss){ B.limit -= dt; if (B.limit <= 0) return lose('시간 초과'); }
@@ -265,7 +276,7 @@ function act(e){ const t = e.tg; if (!t) return;
     return; }
   if (e.c.melee || e.side === 1){ snd(e.side ? 'smash' : 'slash'); if (e.side === 0){ const m = {x:PX(t.u, t.v), y:PY(t.u, t.v) - t.c.tall*.2}, a = aim(e), dx = a.x - m.x, dy = a.y - m.y, dd = Math.hypot(dx, dy) || 1, r = Math.min(dd - 6, t.boss ? 34 : 24); fx.push({k:'spr', img:'fx_slash', row:Math.floor(Math.random()*3), n:6, cw:128, ch:150, x:m.x + dx/dd*r, y:m.y + dy/dd*r, t:0, d:.2, sc:.5, add:1, flip:e.u > t.u}); } else { fx.push({k:'claw', u:t.u, v:t.v, t:0, big:e.boss, a:Math.atan2(t.v - e.v, t.u - e.u)}); fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#d8c8b0', r:e.boss ? 60 : 34}); shake = Math.max(shake, e.boss ? .35 : .16); stop = Math.max(stop, e.boss ? .07 : .04); } if (e.boss){ shake = .25; fx.push({k:'ring', u:t.u, v:t.v, t:0, c:'#e0c9a0', r:46}); for (const x of foes(e)) if (dist(x, t) < 34) hurt(e, x, 1); } else if (t.alive && dist(e, t) < (e.S ? e.S.range + 90 : e.c.range + 90)) hurt(e, t, 1); }
   else { snd('cast'); shoot(e, t, 'magic', Math.max(.12, dist(e, t)/640), () => { snd('hit'); hurt(e, t, 1); }); } }
-function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; S.gem += B.boss ? 25 : 1; if (B.boss) log('[보상] 혼정 +25'); if (n % 5 === 0 || B.boss){ const it = dropItem(n, B.boss, true); if (it) log('[획득] ' + eqName(it), 1); } }
+function win(){ const n = B.n, first = n > S.best, firstEver = n > S.top; if (first) S.best = n; if (firstEver){ S.top = n; drop('gem', B.boss ? 25 : 1, POST.u, POST.v - 20); if (n % 5 === 0 || B.boss) drop('item', dropItem(n, B.boss, true), POST.u, POST.v - 20); }
   if (B.boss){ say('스테이지 ' + Math.ceil(n/10) + ' 돌파', firstEver ? '혼정 +25' : ''); snd('win'); } else if (first) snd('coin');
   B.phase = 'gap'; B.gap = B.boss ? 1.4 : .35; B.keep = true; B.next = (S.auto && hold <= 0) ? n + 1 : n; S.step = B.next; save(); hud(); }
 function lose(why){ say(why, '잠시 물러나 힘을 기른 뒤 다시 도전합니다'); snd('lose'); hold = 15; B.ents.forEach(e => { if (e.side === 1) e.gone = true; }); B.phase = 'gap'; B.gap = 1.2; B.next = Math.max(1, B.n - 1); S.step = B.next; save(); hud(); }
@@ -294,6 +305,12 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math
   if (IMG.ground){ if (!IMG.ground2){ const c = document.createElement('canvas'); c.width = IMG.ground.width; c.height = IMG.ground.height*2; const x = c.getContext('2d'); x.drawImage(IMG.ground, 0, 0); x.translate(0, c.height); x.scale(1, -1); x.drawImage(IMG.ground, 0, 0); IMG.ground2 = c; } const o = Math.round(scroll) % 1104; g.drawImage(IMG.ground2, -6, -58 + o - 1104, 552, 1104); g.drawImage(IMG.ground2, -6, -58 + o, 552, 1104); } else { const gr = g.createLinearGradient(0, 0, 0, 540); gr.addColorStop(0, '#15101c'); gr.addColorStop(1, '#2a2233'); g.fillStyle = gr; g.fillRect(-6, -6, 552, 552); }
   if (!B) return;
   if (tab === 'form'){ g.globalAlpha = .5; for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++){ const h = homeOf([x, y]); g.strokeStyle = '#c2a363'; g.lineWidth = 1; g.beginPath(); const q = (du, dv) => [PX(h.u + du, h.v + dv), PY(h.u + du, h.v + dv)]; let p = q(-26, -26); g.moveTo(p[0], p[1]); for (const d of [[26, -26], [26, 26], [-26, 26], [-26, -26]]){ p = q(d[0], d[1]); g.lineTo(p[0], p[1]); } g.stroke(); } g.globalAlpha = 1; }
+  for (const p of DROPS){ if (p.t < 0) continue; let x, y, a = 1; if (p.fly >= 0){ const k = Math.min(1, p.fly/.36), q = k*k; x = p.fx + ((p.k === 'gem' ? 110 : 400) - p.fx)*q; y = p.fy + (452 - p.fy)*q - Math.sin(k*Math.PI)*30; a = 1 - q*.5; } else { const k = Math.min(1, p.t/.42); x = p.sx + (p.x - p.sx)*k; y = p.sy + (p.y - p.sy)*k - Math.sin(k*Math.PI)*46 - (k >= 1 ? Math.abs(Math.sin((p.t - .42)*9))*Math.max(0, 6 - (p.t - .42)*14) : 0); }
+    g.globalAlpha = .28*a; g.fillStyle = '#000'; if (p.fly < 0) g.fillRect(Math.round(p.x) - 6, Math.round(p.y) + 7, 12, 3); g.globalAlpha = a;
+    if (p.k === 'item'){ g.fillStyle = RAR[p.it.r][1]; g.globalAlpha = a*(.35 + .2*Math.sin(B.t*5)); g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); g.globalAlpha = a; g.drawImage(IMG.eq, Object.keys(EQK).indexOf(p.it.k)*32, 0, 32, 32, Math.round(x - 12), Math.round(y - 12), 24, 24); }
+    else g.drawImage(IMG.icons, (p.k === 'gem' ? 32 : 0), 0, 32, 32, Math.round(x - 9), Math.round(y - 9), 18, 18); }
+  if (DROPS.some(p => p.fly < 0 && p.t > 5)){ g.globalAlpha = .55 + .35*Math.sin(B.t*4); g.font = '15px Galmuri11, monospace'; g.textAlign = 'center'; g.fillStyle = '#0b080e'; g.fillText('화면을 눌러 줍기', 271, 115); g.fillStyle = '#ffe9a8'; g.fillText('화면을 눌러 줍기', 270, 114); }
+  g.globalAlpha = 1;
   const L = B.ents.slice().sort((a, b) => (a.alive - b.alive) || (PY(a.u, a.v) - PY(b.u, b.v))); for (const e of L) drawEnt(e);
   g.globalCompositeOperation = 'lighter';
   for (const p of B.proj){ if (!p.vf || !IMG['fx_bolt:' + p.vf.tint]) continue; const v = p.vf, fr = BOLT[v.bolt], i = fr[0] + Math.floor(p.t*22) % fr[1], w = 80*v.sc; g.globalAlpha = 1;
@@ -310,6 +327,7 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math
   g.globalCompositeOperation = 'source-over';
   for (const f of fx){ const X = PX(f.u, f.v), Y = PY(f.u, f.v);
     if (f.k === 'coin' && f.t > 0){ const k = f.t/.7, x = X + f.dx*k, y = Y - 20 + f.dy*k + 160*k*k - 60*k; g.globalAlpha = 1 - k*k; if (IMG.icons) g.drawImage(IMG.icons, 0, 0, 32, 32, Math.round(x - 8), Math.round(y - 8), 16, 16); else { g.fillStyle = '#e0c06a'; g.fillRect(x - 3, y - 3, 6, 6); } }
+    if (f.k === 'sum'){ const k = f.t/1.9, a = k < .08 ? k/.08 : k > .75 ? (1 - k)/.25 : 1, y = 128 - Math.min(1, f.t/.25)*14; g.globalAlpha = a; g.font = '19px Galmuri11, monospace'; g.textAlign = 'center'; const w = g.measureText(f.s).width + 28; g.fillStyle = 'rgba(11,8,14,.78)'; g.fillRect(270 - w/2, y - 21, w, 30); g.fillStyle = '#d9b36a'; g.fillRect(270 - w/2, y - 21, w, 2); g.fillRect(270 - w/2, y + 7, w, 2); g.fillStyle = '#ffe9a8'; g.fillText(f.s, 270, y); continue; }
     if (f.k === 'num'){ const k = f.t/.8; g.globalAlpha = 1 - k*k; const big = f.s.endsWith('!'); g.font = (big ? 22 : 15) + 'px Galmuri11, monospace'; g.textAlign = 'center'; g.fillStyle = '#0b080e'; g.fillText(f.s, X + 1, Y - (f.h || 50) - k*26 + 1); g.fillStyle = f.c; g.fillText(f.s, X, Y - (f.h || 50) - k*26); } }
   if (combo >= 3){ g.globalAlpha = Math.min(1, comboT); g.textAlign = 'right'; g.font = '26px Galmuri11, monospace'; g.fillStyle = '#0b080e'; g.fillText(combo + ' 연속', 470, 92); g.fillStyle = '#e8d49a'; g.fillText(combo + ' 연속', 468, 90); }
   g.globalAlpha = 1; if (flash > 0){ g.fillStyle = 'rgba(255,240,220,' + flash*.6 + ')'; g.fillRect(-6, -6, 552, 552); } }
@@ -469,7 +487,7 @@ function tapHit(ev){ if (!B || B.phase !== 'fight') return; const r = cvEl.getBo
   const L = B.ents.filter(e => e.side === 1 && e.alive && e.in); fx.push({k:'tap', x, y, t:0, a:rnd(0, 6)}); fx.push({k:'spr', img:'fx_slash', row:3 + Math.floor(Math.random()*2), n:6, cw:128, ch:150, x, y, t:0, d:.18, sc:.8, add:1, rot:rnd(-.6, .6)}); if (!L.length) return;
   const m = L.reduce((a, b) => Math.hypot(PX(a.u, a.v) - x, PY(a.u, a.v) - a.c.tall*.4 - y) <= Math.hypot(PX(b.u, b.v) - x, PY(b.u, b.v) - b.c.tall*.4 - y) ? a : b);
   S.c.tap++; fury = Math.min(100, fury + .6); hurt({at:tapDmg(), side:0, tap:1}, m, 1); snd('hit'); }
-cvEl.addEventListener('pointerdown', tapHit);
+cvEl.addEventListener('pointerdown', ev => { collect(); tapHit(ev); });
 window.furyGo = () => { if (fury < 100 || !B || B.phase !== 'fight') return; fury = 0; furyT = 6; S.c.fury++; flash = .35; shake = .3; snd('win'); say('총공격', ''); log('총공격! 6초 동안 공격이 빨라집니다', 1); for (const m of B.ents) if (m.side === 1 && m.alive && IMG.fx_zap){ const a = aim(m); fx.push({k:'spr', img:'fx_zap', row:0, n:10, cw:64, ch:128, x:a.x, y:a.y - 70, t:0, d:.45, sc:2.2, add:1}); }
   for (const e of B.ents) if (e.side === 0 && e.alive){ e.cds = {}; e.aT = 0; fx.push({k:'ring', u:e.u, v:e.v, t:0, c:'#ffcf7a', r:26}); } };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { tab = b.dataset.t; snd('click'); ui(); });
@@ -485,8 +503,7 @@ function fit(){ const s = Math.min(innerWidth/540, innerHeight/880), st = $('sta
 let last = 0, uiT = 0;
 function frame(ts){ const dt = Math.min(.05, (ts - last)/1000 || 0); last = ts; if (stop > 0) stop -= dt; else for (let i = 0; i < S.speed; i++) step(dt); if (RM){ shake = 0; flash = 0; } render();
   if (msgT > 0){ msgT -= dt; if (msgT <= 0) $('msg').style.opacity = 0; } uiT += dt; if (uiT > .2){ uiT = 0; tick(); } requestAnimationFrame(frame); }
-function boot(){ S = load() || fresh(); fit(); const away = Math.min(8*3600, (Date.now() - S.t)/1000), off = Math.floor(away*S.rate*.5);
-  startStep(S.step); ui(); requestAnimationFrame(frame); setInterval(save, 5000);
-  if (away > 60 && off > 0){ S.gold += off; pop('<h3>자리 비운 동안</h3><p>' + Math.floor(away/60) + '분 동안 용병단이 싸웠습니다.</p><p>' + ico('gold') + ' <b style="color:var(--gold)">+' + fmt(off) + '</b></p><div class="row2"><button class="bt g" onclick="shut()">받기</button></div>'); } }
+function boot(){ S = load() || fresh(); fit(); startStep(S.step); ui(); requestAnimationFrame(frame); setInterval(save, 5000);
+  const L = loot(); for (let i = 0; i < Math.min(14, Math.ceil(L.gold > 0 ? 8 : 0)); i++) piece('gold', 270, 250); for (let i = 0; i < Math.min(6, L.gem); i++) piece('gem', 270, 250); for (const it of L.items) piece('item', 270, 250, it); awayPay(); }
 window.__dbg = { get S(){ return S; }, get B(){ return B; }, get fury(){ return fury; }, get hold(){ return hold; }, step, startStep, reset(){ try { localStorage.removeItem(KEY); } catch(e){} S = fresh(); B = null; hold = 0; fury = 0; startStep(1); ui(); } };
 loadImgs(boot); loadSfx();
