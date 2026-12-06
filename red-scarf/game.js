@@ -1,7 +1,7 @@
 'use strict';
 // ───────── 데이터 (전부 우리 수치. 스테이지·유물·용병은 표로 분리, 세이브에는 버전) ─────────
 const VER = 10, KEY = 'redscarf-proto-v10';
-const CW = 128, CH = 112, SC = 1.15, UK = SC/.625, ATK_D = .34, SK_D = .44, MATK_D = .78;
+const CW = 128, CH = 112, SC = .85, UK = SC/.625, ATK_D = .34, SK_D = .44, MATK_D = .78;
 const CLS = {
   sword: {n:'검병', img:'sword', ax:.36, hp:95, at:9, as:.62, range:14, spd:165, hg:.05, ag:.045, melee:1, sk:'guard'},
   mage:  {n:'견습 마법사', img:'mage', ax:.36, hp:52, at:13, as:.95, range:150, spd:120, hg:.045, ag:.05, sk:'burst'},
@@ -287,10 +287,10 @@ let msgT = 0; function say(a, b){ const m = document.getElementById('msg'); m.in
 // ───────── 그리기 ─────────
 // 레트로 화면: 전투 장면을 절반 해상도(270×222)로 그린 뒤 정해 둔 색(66색)으로만 칠하고, 점을 4배로 키워 보여준다. 글자는 그 위에 선명하게 따로 그린다.
 const cv = document.getElementById('cv'), G = cv.getContext('2d'); G.imageSmoothingEnabled = false;
-let FH = 444, OFF = 0, BH = 110; const lo = document.createElement('canvas'); lo.width = 270; lo.height = 222; const g = lo.getContext('2d', {willReadFrequently:true}); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+let FH = 444, OFF = 0, BH = 70; const lo = document.createElement('canvas'); lo.width = 1080; lo.height = 888; const g = lo.getContext('2d'); g.imageSmoothingEnabled = false;
 const PAL = '0b080e0c0a09140d0d16101a1812191a1513211d1a231a1b26115b28211e2822202f262c3229253327283626253b2f2a3c313642293142363d432383433a36453b35463a414932394aa8d84b3e454e31304fae5a51423c51444b544342584951591e5d5b473e5c473e5e504960505860e8d06940456c5b646d594e704a587058587653497971f87e675a854f7b8b5f6d8f5fe08fe6ff92745f976d7f9fe88aa78f7db03814b4ada3c29fa3c9a0ffd8433cd9b36af4e6c8ff8a70ffc14effd24affe9a8ffffff'.match(/.{6}/g).map(h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]), LUT = new Uint8Array(32768*3);
 for (let i = 0; i < 32768; i++){ const r = (i >> 10 << 3) + 4, gg = ((i >> 5) & 31) * 8 + 4, b = (i & 31) * 8 + 4; let best = 0, bd = 1e9; for (let k = 0; k < PAL.length; k++){ const p = PAL[k], d = (r - p[0])**2*.3 + (gg - p[1])**2*.59 + (b - p[2])**2*.11; if (d < bd){ bd = d; best = k; } } LUT.set(PAL[best], i*3); }
-const TXT = [], T = (s, x, y) => { const m = g.getTransform(); TXT.push([s, x + m.e*2, y + m.f*2, g.font, g.fillStyle, g.textAlign, g.globalAlpha]); };
+const TXT = [], T = (s, x, y) => { const m = g.getTransform(); TXT.push([s, x + m.e/m.a, y + m.f/m.d, g.font, g.fillStyle, g.textAlign, g.globalAlpha]); };
 // 전리품은 UI와 같은 아이콘을 선명하게 그린다(픽셀화 화면 위에 따로)
 function drawDrops(c){ for (const p of DROPS){ if (p.t < 0) continue; let x, y, a = 1;
     if (p.fly >= 0){ const k = Math.max(0, Math.min(1, (p.fly - p.dl)/.3)); x = p.x; y = p.y - k*8; a = 1 - k; if (p.num && p.fly > p.dl){ const n = Math.min(1, (p.fly - p.dl)/.5); TXT.push(['+' + fmt(Math.max(1, Math.round(p.val))), x, y + OFF - 10 - n*18, '11px Galmuri11, monospace', p.k === 'gem' ? '#d9b8ff' : '#ffd24a', 'center', 1 - n*n]); } }
@@ -300,8 +300,8 @@ function drawDrops(c){ for (const p of DROPS){ if (p.t < 0) continue; let x, y, 
     else c.drawImage(IMG.icons, CUR[p.k][1]*32, 0, 32, 32, X - 8, Y - 8, 16, 16); } c.globalAlpha = 1; }
 function quant(top){ const d = g.getImageData(0, 0, lo.width, lo.height), p = d.data; for (let i = 0; i < p.length; i += 4){ if (top){ const a = p[i + 3]; if (a < 40){ p[i + 3] = 0; continue; } if (a > 150) p[i + 3] = 255; } const l = p[i]*.3 + p[i + 1]*.59 + p[i + 2]*.11, r = l + (p[i] - l)*1.45, q = l + (p[i + 1] - l)*1.45, b = l + (p[i + 2] - l)*1.45, j = ((r < 0 ? 0 : r > 255 ? 255 : r) >> 3 << 10 | (q < 0 ? 0 : q > 255 ? 255 : q) >> 3 << 5 | (b < 0 ? 0 : b > 255 ? 255 : b) >> 3)*3; p[i] = LUT[j]; p[i + 1] = LUT[j + 1]; p[i + 2] = LUT[j + 2]; } g.putImageData(d, 0, 0); }
 function blit(){ G.setTransform(1, 0, 0, 1, 0, 0); G.imageSmoothingEnabled = false; G.drawImage(lo, 0, 0, 1080, FH*2); G.setTransform(2, 0, 0, 2, 0, 0); }
-function floorLayer(){ g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (S.retro !== false) try { quant(0); } catch(e){} G.setTransform(1, 0, 0, 1, 0, 0); G.clearRect(0, 0, 1080, FH*2); blit(); g.clearRect(0, 0, lo.width, lo.height); g.restore(); if (B) drawDrops(G); }
-function present(){ g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (S.retro !== false) try { quant(1); } catch(e){} g.restore(); blit();
+function floorLayer(){ g.save(); g.setTransform(1, 0, 0, 1, 0, 0);  G.setTransform(1, 0, 0, 1, 0, 0); G.clearRect(0, 0, 1080, FH*2); blit(); g.clearRect(0, 0, lo.width, lo.height); g.restore(); if (B) drawDrops(G); }
+function present(){ g.save(); g.setTransform(1, 0, 0, 1, 0, 0);  g.restore(); blit();
   for (const t of TXT){ G.font = t[3]; G.fillStyle = t[4]; G.textAlign = t[5]; G.globalAlpha = t[6]; G.fillText(t[0], Math.round(t[1]/2)*2, Math.round(t[2]/2)*2); } G.globalAlpha = 1; TXT.length = 0; }
 function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), Y = Math.round(PY(e.u, e.v)), sc = e.c.sc || (e.un && e.un.kind === 'hero' ? .78*UK : SC);
   g.globalAlpha = .38*e.fade; g.fillStyle = '#05030a'; g.beginPath(); g.ellipse(X, Y + 1, e.boss ? 84 : e.side ? 46 : 8*UK, e.boss ? 30 : e.side ? 17 : 3.5*UK, 0, 0, 7); g.fill(); g.globalAlpha = e.fade;
@@ -314,19 +314,16 @@ function drawEnt(e){ const im = IMG[e.img]; const X = Math.round(PX(e.u, e.v)), 
   if ((e.st === 'atk' || e.st === 'sk') && e.tg){ const p = Math.min(1, e.t/(e.side ? MATK_D : ATK_D)), w = e.side ? (p < .5 ? -p*.5 : Math.sin(Math.min(1, (p - .5)/.5)*Math.PI)) : Math.sin(p*Math.PI), L = e.side ? (e.boss ? 34 : 24) : 5, a = Math.atan2(e.tg.v - e.v, e.tg.u - e.u); lx = Math.cos(a)*L*w*(e.flip ? -1 : 1); ly = Math.sin(a)*L*w; if (e.side) pop = 1 + .07*Math.max(0, w); }
   const cw = e.c.cw || CW, ch = e.c.ch || CH, s2 = sc*pop, dx = Math.round((X + lx - cw*e.ax*s2)/2)*2, dy = Math.round((Y + ly - (ch - 4)*s2)/2)*2;
   if (e.flip){ g.save(); g.translate(X, 0); g.scale(-1, 1); g.translate(-X, 0); }
-  if (e.side === 0 && IMG[e.img + '_k'] && e.fade >= 1){ const K = IMG[e.img + '_k']; g.globalAlpha = .85; for (const o of OUTL) g.drawImage(K, f*cw, row*ch, cw, ch, dx + o[0], dy + o[1], cw*s2, ch*s2); g.globalAlpha = e.fade; }
+  if (false){ const K = IMG[e.img + '_k']; g.globalAlpha = .85; for (const o of OUTL) g.drawImage(K, f*cw, row*ch, cw, ch, dx + o[0], dy + o[1], cw*s2, ch*s2); g.globalAlpha = e.fade; }
   g.drawImage(im, f*cw, row*ch, cw, ch, dx, dy, cw*s2, ch*s2); if (e.hitT > (e.side ? 0 : .12) && e.alive){ g.globalAlpha = e.side ? .16 : .45; g.drawImage(IMG[e.img + '_w'], f*cw, row*ch, cw, ch, dx, dy, cw*s2, ch*s2); g.globalAlpha = e.fade; }
   if (e.flip) g.restore();
   if (e.guard > 0){ g.globalAlpha = .5 + .2*Math.sin(B.t*10); g.strokeStyle = '#c9d6ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(X, Y - 1, 10*UK, 4.5*UK, 0, 0, 7); g.stroke(); }
   if (e.side === 0 && e.alive && furyT > 0){ g.globalAlpha = .55 + .25*Math.sin(B.t*14); g.strokeStyle = '#ffcf7a'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, 9*UK, 4*UK, 0, 0, 7); g.stroke(); }
   g.globalAlpha = 1;
   if (e.alive && e.side === 0 && e.hp < e.mhp){ const w = 22, top = Y - (e.img === 'mage' ? 45 : 39)*UK + 4; g.fillStyle = '#0b080e'; g.fillRect(X - w/2 - 1, top - 1, w + 2, 5); g.fillStyle = e.side ? '#b8404a' : '#86b56c'; g.fillRect(X - w/2, top, w*e.hp/e.mhp, 3); } }
-function render(){ g.setTransform(.5, 0, 0, .5, 0, 0); const sx = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0, sy = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0; g.translate(sx, sy);
-  g.fillStyle = '#0f121b'; g.fillRect(-8, -8, 556, BH + 8);
-  if (IMG.floor){ if (!IMG.floor2){ const c = document.createElement('canvas'); c.width = 270; c.height = 540; const x = c.getContext('2d'); x.drawImage(IMG.floor, 0, 0); x.translate(0, 540); x.scale(1, -1); x.drawImage(IMG.floor, 0, 0); IMG.floor2 = c; }
-    const o = Math.round(scroll) % 1080; for (let y = BH - 1080 + o; y < FH + 8; y += 1080) g.drawImage(IMG.floor2, -6, y, 552, 1080); }
-  if (IMG.bg_far){ const h = IMG.bg_far.height*2; g.drawImage(IMG.bg_far, 0, 0, 270, IMG.bg_far.height, 0, BH - h + 6, 540, h); }
-  g.globalAlpha = .45; g.fillStyle = '#0b0d14'; g.fillRect(-8, BH + 4, 556, 6); g.globalAlpha = .22; g.fillRect(-8, BH + 10, 556, 10); g.globalAlpha = 1;
+function render(){ g.setTransform(2, 0, 0, 2, 0, 0); const sx = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0, sy = shake > 0 ? Math.round(rnd(-3, 3)*Math.min(1, shake*4)) : 0; g.translate(sx, sy);
+  if (IMG.ground){ if (!IMG.ground2){ const c = document.createElement('canvas'); c.width = IMG.ground.width; c.height = IMG.ground.height*2; const x = c.getContext('2d'); x.drawImage(IMG.ground, 0, 0); x.translate(0, c.height); x.scale(1, -1); x.drawImage(IMG.ground, 0, 0); IMG.ground2 = c; }
+    const o = Math.round(scroll) % 1104; for (let y = -58 - 1104 + o; y < FH + 8; y += 1104) g.drawImage(IMG.ground2, -6, y, 552, 1104); }
   g.translate(0, OFF);
   floorLayer();
   if (!B) return;
@@ -405,20 +402,16 @@ function rows(){ // 용병 줄의 움직이는 값(버튼, 다음 값, 상태)�
     if (d.textContent !== t) d.textContent = t; });
   const a = $('upAll'); if (a) a.disabled = !squad().some(u => S.gold >= lvCost(u.lv)); }
 // 출전 용병 초상 줄: 스킬 대기시간이 차오르고 준비되면 금색 테두리
-function sqRow(){ const el = $('squad'), sq = squad(), key = sq.map(u => u.id + ':' + (u.hid || '')).join();
-  if (el.dataset.k !== key){ el.dataset.k = key; el.innerHTML = sq.map(u => '<div class="bub" data-b="' + u.id + '" role="button" aria-label="' + nameOf(u) + '" onclick="detail(' + u.id + ')">' + por(u) + '<u><b></b></u><em></em></div>').join('') + '<span style="flex:1"></span><button class="bt" id="bFold" onclick="fold()" aria-label="목록 접고 펴기">' + ($('stage').classList.contains('fold') ? '▲' : '▼') + '</button>'; }
-  el.querySelectorAll('.bub').forEach(b => { const u = S.units.find(x => x.id === +b.dataset.b); if (!u) return; const L = B ? B.ents.filter(e => e.un === u) : [], al = L.filter(e => e.alive); let p = 0, rdy = false, dead = false, t = '';
-    if (L.length && !al.length){ dead = true; const r = Math.max(0, Math.min(...L.map(e => e.rt))); p = 1 - r/RESPAWN; t = Math.ceil(r) + '초'; }
-    else if (al.length){ const e = al[0], id = e.S && e.S.sk && e.S.sk[0]; if (id){ const full = SKL[id].cd*(1 - e.S.cdr/100), c = Math.max(0, e.cds[id] || 0); p = 1 - c/full; rdy = c <= 0; } else p = 1; if (L.length > 1) t = al.length + '/' + L.length; }
-    b.firstElementChild.nextElementSibling.firstChild.style.height = Math.round((1 - Math.max(0, Math.min(1, p)))*100) + '%'; b.classList.toggle('rdy', rdy); b.classList.toggle('dead', dead); const em = b.lastChild; if (em.textContent !== t) em.textContent = t; }); }
+function sqRow(){ const el = $('squad'); if (el.dataset.k) return; el.dataset.k = 1;
+  el.innerHTML = '<div class="cc"><i class="ui s" style="background-position:-420px 0" aria-hidden="true"></i><b id="gold">0</b></div><div class="cc"><i class="ui s" style="background-position:-360px 0" aria-hidden="true"></i><b id="gem">0</b></div><span style="flex:1"></span>'; const sd = $('side'); el.appendChild(sd); el.insertAdjacentHTML('beforeend', '<button class="bt" id="bFold" onclick="fold()" aria-label="목록 접고 펴기">' + ($('stage').classList.contains('fold') ? '▲' : '▼') + '</button>'); }
 window.fold = () => { const st = $('stage'); st.classList.toggle('fold'); const b = $('bFold'); if (b) b.textContent = st.classList.contains('fold') ? '▲' : '▼'; fit(); };
 // 지금 할 임무 한 줄
-function qchip(){ const el = $('qchip'), i = Q.findIndex((q, k) => !S.qd[k]); if (i < 0){ el.style.display = 'none'; return; } const q = Q[i], v = Math.min(q.n, q.v()), ok = v >= q.n, k = i + ':' + v;
+function qchip(){ const el = $('qchip'), i = Q.findIndex((q, k) => !S.qd[k] && q.v() >= q.n); if (i < 0){ el.style.display = 'none'; el.dataset.k = ''; return; } const q = Q[i], v = Math.min(q.n, q.v()), ok = v >= q.n, k = i + ':' + v;
   if (el.dataset.k === k) return; el.dataset.k = k; el.style.display = 'flex'; el.className = ok ? 'ok' : '';
-  el.innerHTML = '<span class="sl"><i class="ui s" style="background-position:' + (q.r[0] === 'gold' ? -420 : q.r[0] === 'gem' ? -360 : -390) + 'px 0"></i></span><div><b>임무 ' + (i + 1) + ' · ' + (ok ? '완료! 눌러서 받기' : v + '/' + q.n) + ' · ' + CUR[q.r[0]][0] + ' ' + q.r[1] + '</b>' + q.t + '</div>'; }
-$('qchip').onclick = () => { const i = Q.findIndex((q, k) => !S.qd[k]); if (i >= 0 && Q[i].v() >= Q[i].n) claim(i); else go('quest'); };
+  el.innerHTML = '<span class="sl"><i class="ui s" style="background-position:' + (q.r[0] === 'gold' ? -420 : q.r[0] === 'gem' ? -360 : -390) + 'px 0"></i></span><div><b>임무 완료 · 눌러서 받기</b>' + CUR[q.r[0]][0] + ' +' + q.r[1] + '</div>'; }
+$('qchip').onclick = () => { const i = Q.findIndex((q, k) => !S.qd[k] && q.v() >= q.n); if (i >= 0 && Q[i].v() >= Q[i].n) claim(i); else go('quest'); };
 const relicOpen = () => S.rebirth > 0 || S.soul > 0 || S.top >= BAL.rebirthStage*10;
-function tick(){ $('gold').textContent = fmt(S.gold); $('gem').textContent = fmt(S.gem);
+function tick(){ sqRow(); $('gold').textContent = fmt(S.gold); $('gem').textContent = fmt(S.gem);
   const L = B && B.phase === 'fight' ? B.ents.filter(e => e.side === 1 && e.alive) : [], pl = $('plates'), key = L.map(e => e.c.n).join();
   if (pl.dataset.k !== key){ pl.dataset.k = key; pl.innerHTML = L.map(e => '<div class="plt"><u></u><span>' + e.c.n + '</span><em></em></div>').join(''); }
   L.forEach((e, i) => { const d = pl.children[i]; if (!d) return; d.children[2].textContent = fmt(e.hp); d.children[0].style.width = e.hp/e.mhp*100 + '%'; });
@@ -540,7 +533,7 @@ $('retry').onclick = () => { hold = 0; if (B && B.phase === 'fight' && !B.boss){
 const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fit(){ const s = Math.min(innerWidth/540, innerHeight/880), st = $('stage'), H = Math.min(1320, innerHeight/s); st.style.height = H + 'px'; st.style.transform = 'scale(' + s + ')'; st.style.setProperty('--s', s);
   const fh = Math.floor($('field').getBoundingClientRect().height/s/4)*4, nf = Math.max(444, Math.min(1200, fh || 444));
-  if (nf !== FH || cvEl.height !== nf*2){ FH = nf; BH = Math.round(Math.min(FH*.25, 190)); OFF = Math.max(0, Math.min(FH - 444, FH - 500, Math.round(BH + (FH - BH - 334)/2 - 110))); cvEl.height = FH*2; lo.height = FH/2; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; G.imageSmoothingEnabled = false; cvEl.style.height = FH + 'px'; st.style.setProperty('--fh', FH + 'px'); st.style.setProperty('--bh', BH + 'px'); } } addEventListener('resize', fit);
+  if (nf !== FH || cvEl.height !== nf*2){ FH = nf; BH = 70; OFF = Math.max(0, Math.min(FH - 444, Math.round((FH - 444)*.55))); cvEl.height = FH*2; lo.height = FH*2; g.imageSmoothingEnabled = false; G.imageSmoothingEnabled = false; cvEl.style.height = FH + 'px'; st.style.setProperty('--fh', FH + 'px'); st.style.setProperty('--bh', BH + 'px'); } } addEventListener('resize', fit);
 
 // ───────── 시작 ─────────
 let last = 0, uiT = 0;
