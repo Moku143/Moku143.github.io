@@ -7,3 +7,4 @@
 - 번개·불꽃 튀김: "Magic Pack 9" (Luis Zuno / ansimuz)
 - UI 키트, 메뉴·HUD 아이콘, 전투 배경(묘지 원경), 바닥 타일: 자체 제작 (ChatGPT 이미지 생성으로 만든 뒤 격자·팔레트를 손봄)
 - 몬스터·장비·상자·카드 그림: Dungeon Crawl Stone Soup 타일 (CC0, OpenGameArt "Dungeon Crawl 32x32 tiles")
+- 25개 직업 캐릭터 시트(대기·걷기·공격·스킬·피격·사망)와 초상화: 자체 제작 (기존 검병 시트를 화풍 기준으로 ChatGPT 이미지 생성 후 코드로 잘라 픽셀화)

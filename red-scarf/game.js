@@ -73,7 +73,7 @@ const sum4 = a => a.reduce((x, y) => x + y, 0);
 const fireOrb = u => Math.round(Object.keys(u.lvBy).reduce((a, k) => a + u.lvBy[k]*CLS[k].ratio*14.75, 0) + u.bon.hp/7.25 + sum4(u.bon.at)*2.25 + sum4(u.bon.df)*7.25 + u.bon.cr*225 + Object.keys(u.sk).reduce((a, k) => a + SK[k].orb/1525, 0));
 
 // ───────── 그림 ─────────
-const IMG = {}; const LIST = ['sword', 'mage', 'p_sword', 'p_mage', 'ground', 'ui_icons20', 'fx_slash', 'fx_boom', 'fx_spark', 'fx_zap', 'dc'];
+const IMG = {}; const UIMG = [...new Set(CLS.slice(1).map(c => c.img))]; const LIST = [...UIMG, ...UIMG.map(k => 'p_' + k), 'ground', 'ui_icons20', 'fx_slash', 'fx_boom', 'fx_spark', 'fx_zap', 'dc'];
 function tinted(im, t){ const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); if (!t) return c; try { const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for (let i = 0; i < p.length; i += 4){ if (!p[i + 3]) continue; const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]); if (mx < 40 || (p[i] > 150 && p[i] > p[i + 2] && mx - mn < 70)) continue; p[i] = Math.min(255, p[i]*t[0]); p[i + 1] = Math.min(255, p[i + 1]*t[1]); p[i + 2] = Math.min(255, p[i + 2]*t[2]); } x.putImageData(d, 0, 0); } catch(e){} return c; }
 function whiten(im){ const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c; }
 const PORT = {}, MODEL = {};
@@ -81,7 +81,7 @@ function art(){ for (let k = 1; k <= 25; k++){ const c = CLS[k]; IMG['u_' + k] =
     const f = document.createElement('canvas'); f.width = 128; f.height = 112; const fx2 = f.getContext('2d'); fx2.drawImage(IMG['u_' + k], 0, 0, 128, 112, 0, 0, 128, 112);
     let x0 = 128, y0 = 112, x1 = 0, y1 = 0; try { const d = fx2.getImageData(0, 0, 128, 112).data; for (let y = 0; y < 112; y++) for (let x = 0; x < 128; x++) if (d[(y*128 + x)*4 + 3] > 20){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } } catch(e){ x0 = 0; y0 = 0; x1 = 127; y1 = 111; }
     const w = x1 - x0 + 3, h = y1 - y0 + 3, m = document.createElement('canvas'); m.width = w*3; m.height = h*3; const mx = m.getContext('2d'); mx.imageSmoothingEnabled = false; mx.drawImage(f, x0 - 1, y0 - 1, w, h, 0, 0, w*3, h*3); MODEL[k] = m.toDataURL(); }
-  IMG.dc_w = whiten(IMG.dc); IMG.sword_w = whiten(IMG.sword); IMG.mage_w = whiten(IMG.mage);
+  IMG.dc_w = whiten(IMG.dc); UIMG.forEach(k => IMG[k + '_w'] = whiten(IMG[k]));
   const g = IMG.ground, c = document.createElement('canvas'); c.width = g.width; c.height = g.height*2; const x = c.getContext('2d'); x.drawImage(g, 0, 0); x.translate(0, c.height); x.scale(1, -1); x.drawImage(g, 0, 0); IMG.ground2 = c; }
 function loadImgs(cb){ let n = 0; LIST.forEach(k => { const im = new Image(); im.onload = im.onerror = () => { IMG[k] = im; if (++n === LIST.length){ art(); cb(); } }; im.src = 's/' + k + '.png'; }); }
 // ───────── 소리 ─────────
@@ -405,7 +405,7 @@ function unitAI(e, dt){ if (e.dead){ if (e.kind === 'unit'){ e.rt -= dt; if (e.r
   const d = dist(e, t), rg = e.S.rg + (t.m && t.m.giant ? 34 : 14); e.flip = t.x < e.x;
   if (d > rg){ if (!has(e, 'root')){ e.st = 'walk'; const v = moveSpd(spd); e.x += (t.x - e.x)/d*v*dt; e.y += (t.y - e.y)/d*v*dt; } }
   else if (e.aT <= 0){ e.aT = atkWait(Math.floor(spd), e.S.fixed); e.lastAct = B.t; basic(e, t); }
-  else if (e.st !== 'idle') e.st = 'idle'; }
+  else if (e.st !== 'idle' && !(e.st === 'atk' && e.t < .4) && !(e.st === 'sk' && e.t < .55)) e.st = 'idle'; }
 function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('band').style.display = 'none'; flashT -= dt; shakeT -= dt;
   if (S.dq.day !== day()) dqRoll(); if ((B.dunT = (B.dunT || 0) - dt) <= 0){ B.dunT = 1; dunTick(); }
   if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0){ if (B.mode === 'mine') mineEnd(); else dunFail('시간 끝'); } }
@@ -470,6 +470,7 @@ const cv = $('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
 const SCU = .64;
 function tile(k, x, y, s, white){ const i = DC[k]; g.drawImage(white ? IMG.dc_w : IMG.dc, (i % 16)*32, Math.floor(i/16)*32, 32, 32, x, y, s, s); }
 function drawUnitSpr(cls, e, alpha){ const im = IMG['u_' + cls], img = CLS[cls].img, A = ANIM[e.st] || ANIM.idle, fr = (FR[img] || {})[e.st] || A[1]; let f = Math.floor(e.t*A[2]);
+  if (img[0] === 'u' && !e.dead) f += e.st === 'atk' ? 2 : e.st === 'sk' ? 1 : 0; /* new sheets: skip wind-up so the hit frame lands with the damage */
   f = e.st === 'idle' || e.st === 'walk' ? f % fr : Math.min(fr - 1, f); if (e.dead) f = Math.min(2, Math.floor(e.t*6));
   const row = e.dead ? 5 : A[0], w = 128*SCU, h = 112*SCU, X = Math.round(e.x), Y = Math.round(e.y);
   g.globalAlpha = (e.dead ? Math.max(0, 1 - e.t*.8) : 1)*(alpha || 1)*(has(e, 'stealth') ? .4 : 1); g.fillStyle = '#0008'; g.beginPath(); g.ellipse(X, Y, 11, 4, 0, 0, 7); g.fill();
