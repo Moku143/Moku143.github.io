@@ -16,7 +16,7 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, tix:{raid:0, mine:0}, dlv:{87:0, 88:0, 89:0, 90:0, 93:0}, dlast:0, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
@@ -29,7 +29,7 @@ const dayN = s => { const [y, m, d] = s.split('-').map(Number); return Math.roun
 // 하루가 바뀌면: 일일 퀘스트 4개 + 요일 던전 퀘스트, 무료 상자 (지난 날 수만큼, 티켓이면 2개씩, 최대 99)
 function dqRoll(){ const r = SR(day().split('-').reduce((a, b) => a*37 + +b, 7)), pool = DQ.map(d => d[0]), ids = [];
   while (ids.length < 4 && pool.length) ids.push(pool.splice(Math.floor(r()*pool.length), 1)[0]);
-  const w = DQ_WEEK.find(x => x[0] === new Date().getDay()); S.dq = {day:day(), ids, p:{}, done:{}, wk:w && S.top >= w[2] ? w[1] : 0};
+  const w = DQ_WEEK.find(x => x[0] === new Date().getDay()); S.dq = {day:day(), ids, p:{}, done:{}, wk:0};
   if (S.dbox.day !== day()){ const n = Math.max(1, dayN(day()) - dayN(S.dbox.day)); S.dbox.n = Math.min(99, S.dbox.n + n*(S.ticket ? 2 : 1)); S.dbox.day = day(); } }
 const tk = () => S.ticket ? 2 : 1;
 
@@ -140,7 +140,7 @@ function hit(src, tgt, base, o){ if (!tgt || tgt.dead) return 0; o = Object.assi
   if (d > 0 && tgt.shd > 0){ const a = Math.min(tgt.shd, d); tgt.shd -= a; d -= a; if (!d){ num(tgt.x, tgt.y - 40, '흡수', '#9ad0ff'); return 0; } }
   tgt.hp -= d; tgt.hitT = .1; if (!o.dot && src.u && src.kind === 'unit'){ src.u.an.dmg += d; src.dps.push([B.t, d]); dq('dmg', d); } if (tgt.u && tgt.kind === 'unit'){ tgt.u.an.taken += d; dq('taken', d); }
   if (!o.dot) num(tgt.x + rnd(-6, 6), tgt.y - (tgt.m && tgt.m.giant ? 90 : 36), d ? fmt(d) : 'MISS', tgt.side === 0 ? '#ff6a5a' : o.crit ? '#ffd24a' : '#fff', o.crit); if (o.crit) snd('crit');
-  if (tgt.m && tgt.m.giant && B.mode !== 'stage') giantDrop(tgt);
+  if (tgt.m && tgt.m.giant && !tgt.elite && B.mode !== 'stage') giantDrop(tgt);
   if (d && !o.dot && src.S && src.S.pas.has('p_leech') && !src.dead) heal(src, src, Math.min(20000, d*.001), 1);
   // 반격(버프·P01 같은 처리, 겹치지 않음): 45 거리 안 일반 공격의 굴림값 50%를 방어 적용 피해로
   if (o.basic && !o.reflect && (has(tgt, 'counter') || tgt.S.pas.has('p_counter')) && !src.dead && dist(src, tgt) <= PX(45) + 16) hit(tgt, src, (o.roll || base)*.5, {reflect:1, noRoll:1, type:tgt.S.t});
@@ -169,11 +169,11 @@ function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charme
   const A = B.ents.filter(x => x.kind === 'unit' && !x.dead && x.side === 0), base = m.m.exp + m.S.ratio*m.lv/8, share = Math.max(1, base/10/Math.max(1, A.length)); A.forEach(x => gainExp(x.u, share));
   if (m.S.pas.has('p_explode')) for (const x of B.ents) if (!x.dead && x.side !== 1 && x.kind !== 'ore' && dist(x, m) < PX(90)) hit(m, x, m.S.at, {basic:1});
   const V = (S.regV[cur().r] || 0);
-  if (isBoss(m)){ const n = m.m.giant ? 8 : 1; for (let i = 0; i < n; i++){ const gg = Math.round(120*C*rnd(.7, 1.5)*tk()), oo = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); dropCoin(m.x + rnd(-30, 30), m.y + rnd(-10, 20), gg, 1); S.orb += oo; dq('orbget', oo); num(m.x + rnd(-30, 30), m.y - 60 - i*10, '오브 +' + fmt(oo), '#ff9a4a', 1); }
-    let cr = ri(50, 100); for (let i = 0; i < n; i++) if (chance(.5)) cr += ri(50, 100); cr *= tk(); S.crystal += cr; num(m.x, m.y - 80, '크리스탈 +' + cr, '#7fd0ff', 1);
-    for (let i = 0; i < n; i++) dropChest(m.x + rnd(-30, 30), m.y + rnd(-10, 10), V + 1000, 1); snd('win'); }
+  if (isBoss(m)){ const n = m.elite ? 5 : m.m.giant ? 8 : 1; for (let i = 0; i < n; i++){ const gg = Math.round(120*C*rnd(.7, 1.5)*tk()), oo = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); dropCoin(m.x + rnd(-30, 30), m.y + rnd(-10, 20), gg, 1); S.orb += oo; dq('orbget', oo); num(m.x + rnd(-30, 30), m.y - 60 - i*10, '오브 +' + fmt(oo), '#ff9a4a', 1); }
+    let cr = ri(50, 100); for (let i = 0; i < (m.elite ? 3 : n); i++) if (chance(.5)) cr += ri(50, 100); cr *= tk(); S.crystal += cr; num(m.x, m.y - 80, '크리스탈 +' + cr, '#7fd0ff', 1);
+    for (let i = 0; i < (m.elite ? 3 : n); i++) dropChest(m.x + rnd(-30, 30), m.y + rnd(-10, 10), V + 1000, 1); snd('win'); }
   else if (Math.floor(Math.random()*1001) < (killer && killer.S.pas.has('p_chest') ? 20 : 10)) dropChest(m.x, m.y, V, 0);   // 1001분의 10 (P32면 20)
-  if ((B.mode === 'raidT' || B.mode === 'raidQ') && !B.ents.some(x => x.m && x.m.giant && !x.dead)) dungeonWin(); }
+  if (B.mode === 'raid' && m.elite) dungeonWin(); }
 // ── 바닥 전리품 (우리 방식): 골드는 동전 더미로 떨어지고, 누르거나 문질러서 줍거나 짐꾼이 줍는다
 const COIN_MAX = 60, PICK_R = 30;
 function dropCoin(x, y, v, big){ const near = B.coins.find(c => Math.hypot(c.x - x, c.y - y) < 22); if (near && !big){ near.v += v; return; }
@@ -208,7 +208,6 @@ function addItem(it){ if (S.inv.length >= BAG_MAX) return false; S.inv.push(it);
 function openChest(c){ const C = B.d ? B.d.C : 0; S.nc.q3++; const r = ri(0, 100);
   if (r >= 51){ const v = Math.max(24, Math.round(120*C*rnd(.7, 1.5)))*tk(); S.gold += v; dq('goldget', v); return '골드 +' + fmt(v); }
   if (r >= 21){ const v = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); S.orb += v; dq('orbget', v); return '오브 +' + fmtc(v); }
-  if (r <= 2){ const k = chance(.5) ? 'raid' : 'mine'; if (S.tix[k] < 20){ S.tix[k]++; return (k === 'raid' ? '토벌' : '채광') + ' 티켓 +1'; } }
   const it = makeItem(c.V, c.boss); if (addItem(it)) return null; const o = sellPrice(baseOf(it), it.s); S.orb += o; return '오브 +' + fmtc(o); }
 // ── 스킬 (7장)
 const isGlobal = id => !!SK[id].gl;
@@ -305,23 +304,31 @@ function shipTap(){ const C = B.d ? B.d.C : 0, r = Math.floor(Math.random()*101)
   else if (r < 81){ const v = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); S.orb += v; dq('orbget', v); s = '오브 +' + fmtc(v); }
   else { const v = Math.max(24, Math.round(120*C*rnd(.7, 1.5)))*tk(); S.gold += v; dq('goldget', v); s = '골드 +' + fmt(v); }
   dq('ship', 1); num(B.ship.x, B.ship.y + 30, s, '#ffe9a0', 1); snd('coin'); if (--B.ship.n <= 0) B.ship = null; }
-// 채광 (15.3절): 광석은 한 번 맞을 때마다 1~4, 칠 때마다 판정. C = 단계 + 20
+// ── 던전 (우리 방식): 토벌·광산을 각각 8시간마다 1회 충전, 최대 2회 보관. 난이도·보상은 가장 멀리 깬 스테이지 기준
+const DUN_MAX = 2, DUN_CD = 8*3600*1000, DUN_OPEN = 5;     // 지역 1(5스테이지)을 깨면 열림
+const DNAME = {raid:'토벌', mine:'광산'};
+function dunTick(){ const now = Date.now(); S.dun = S.dun || {raid:{n:DUN_MAX, t:now}, mine:{n:DUN_MAX, t:now}};
+  for (const k of ['raid', 'mine']){ const d = S.dun[k]; if (d.n >= DUN_MAX){ d.t = now; continue; } const add = Math.floor((now - d.t)/DUN_CD); if (add > 0){ d.n = Math.min(DUN_MAX, d.n + add); d.t += add*DUN_CD; if (d.n >= DUN_MAX) d.t = now; } } }
+const dunLeft = k => { const d = S.dun[k]; if (d.n >= DUN_MAX) return 0; return Math.max(0, d.t + DUN_CD - Date.now()); };
+const hms = ms => { const s = Math.ceil(ms/1000); return Math.floor(s/3600) + ':' + String(Math.floor(s/60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+// 기준: 가장 멀리 깬 스테이지의 마지막 웨이브(레벨·보상 기준 C)와 그 근처의 스테이지 보스
+function dunBase(){ const gi = clamp(S.top - 1, 0, STAGES.length - 2), st = STAGES[gi], w = st.waves[st.waves.length - 1]; let bs = st; for (let i = gi; i >= 0 && !bs.boss; i--) bs = STAGES[i]; if (!bs.boss) bs = STAGES.find(s => s.boss); return {st, w, boss:bs.boss}; }
+// 광산: 광석 30~40개, 체력 40(평균 16번), 칠 때마다 판정. 오브 광석 1/11 → 오브 C × 0.6~6.5, 크리스탈 광석 1/15 → 크리스탈 2~6, P27·탑승이면 한 번 더
 function mineHit(src, o, d){ o.hp -= d; o.hitT = .1; const C = B.d.C, crys = o.k === 'ore1', P = (src.S && src.S.pas.has('p_mine')) || has(src, 'mech'), rolls = 1 + (P && oneIn(crys ? 7 : 5) ? 1 : 0);
-  for (let i = 0; i < rolls; i++){ if (crys){ if (Math.floor(Math.random()*17) < 10){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(15)){ const v = Math.round(C*rnd(.6, 2.5))*tk(); S.crystal += v; num(o.x, o.y - 46, '크리스탈 +' + v, '#7fd0ff', 1); } }
+  for (let i = 0; i < rolls; i++){ if (crys){ if (Math.floor(Math.random()*17) < 10){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(15)){ const v = ri(2, 6)*tk(); S.crystal += v; num(o.x, o.y - 46, '크리스탈 +' + v, '#7fd0ff', 1); } }
     else { if (Math.floor(Math.random()*13) < 6){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(11)){ const v = Math.round(C*rnd(.6, 6.5))*tk(); S.orb += v; dq('orbget', v); num(o.x, o.y - 46, '오브 +' + fmtc(v), '#ff9a4a', 1); } } }
   if (o.hp <= 0){ o.dead = true; o.gone = true; sprFx('fx_boom', o.x, o.y - 16, 12, 128, 128, .4, .6, 0); if (!B.ents.some(x => x.kind === 'ore' && !x.dead && x !== o)) dungeonWin(); } }
-// 던전 (15.1절). 단계 칸: 87~90 거대 보스, 93 오브 광산, 크리스탈 광산(94)은 88과 같은 칸
-const dKey = id => id === 94 ? 88 : id, dLv = id => S.dlv[dKey(id)] || 0;
-const DNAME = {87:'뼈의 용', 88:'불꽃 악마', 89:'그림자 용', 90:'황금 용', 93:'오브 광산', 94:'크리스탈 광산'};
-function enterDungeon(mode, id){ shut(); closeP(); newField(mode); B.timer = 600; B.gl = {};
-  if (mode === 'raidT' || mode === 'raidQ'){ const bosses = mode === 'raidT' ? [87, 88] : [id], lv = 1000 + 10*Math.max(...bosses.map(dLv)), w = cur().waves[S.wave];
-    B.d = {lv, C:S.dlast*Math.floor(lv/100), mobs:w.mobs}; B.cnt = 300; B.spawned = 0; setPortals();
-    bosses.forEach((b, i) => B.ents.push(mkMob('g' + (b - 87), lv, W/2 + (i - (bosses.length - 1)/2)*120, Math.max(90, TW.y - PX(1000)), {boss:1}))); band(bosses.map(b => DNAME[b]).join(' · ') + ' 토벌', '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(lv), 2); snd('roar'); }
-  else { const lv = dLv(id === 'T' ? 93 : id), n = ri(60, 80), hp = Math.min(2000, 100 + 2.5*lv); B.d = {lv, C:lv + 20}; B.mineId = id;
-    for (let j = 0; j < n; j++){ const crys = id === 94 || (id === 'T' && oneIn(5)); B.ents.push({id:eid++, side:1, kind:'ore', x:rnd(30, W - 30), y:rnd(90, TW.y - 20), hp, mhp:hp, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set()}, bf:{}, dead:false, hitT:0, t:0, k:crys ? 'ore1' : 'ore0'}); }
-    band(id === 'T' ? '채광 던전' : DNAME[id], '광석 ' + n + '개 · 한 번 칠 때마다 1~4', 2); } }
-// 성공하면 마지막으로 던전 퀘스트로 들어간 던전의 단계 +1 (티켓 던전은 그 번호를 바꾸지 않음)
-function dungeonWin(){ if (B.phase !== 'fight') return; if (S.dlast) S.dlv[dKey(S.dlast)] = dLv(S.dlast) + 1; B.gl = {}; endDungeon('던전 성공!' + (S.dlast ? ' ' + DNAME[S.dlast] + ' 단계 +1' : '')); }
+// 토벌: 근처 스테이지 보스의 정예판(체력 ×20, 크게) + 그 스테이지 마지막 웨이브 잡몹 120마리. 정예를 쓰러뜨리면 성공
+function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 1을 깨면 열립니다'); if (S.dun[k].n <= 0) return toast('다음 충전까지 ' + hms(dunLeft(k)));
+  S.dun[k].n--; if (S.dun[k].n === DUN_MAX - 1) S.dun[k].t = Date.now(); S.wave = 0; shut(); closeP(); const {w, boss} = dunBase();
+  if (k === 'raid'){ newField('raid'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C, mobs:w.mobs}; B.cnt = 120; B.spawned = 0; setPortals();
+    const e = mkMob(boss[0], boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
+    band('토벌: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(boss[1]), 2); snd('roar'); }
+  else { newField('mine'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C}; const n = ri(30, 40);
+    for (let j = 0; j < n; j++){ const crys = oneIn(5); B.ents.push({id:eid++, side:1, kind:'ore', x:rnd(30, W - 30), y:rnd(90, TW.y - 20), hp:40, mhp:40, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set()}, bf:{}, dead:false, hitT:0, t:0, k:crys ? 'ore1' : 'ore0'}); }
+    band('광산', '광석 ' + n + '개 · 한 번 칠 때마다 1~4', 2); }
+  save(); }
+function dungeonWin(){ if (B.phase !== 'fight') return; B.gl = {}; endDungeon(B.mode === 'raid' ? '토벌 성공!' : '광산을 모두 캤습니다!'); }
 function endDungeon(msg){ B.phase = 'dend'; B.pT = 2.5; band(msg, '', 2.5); snd('win'); }
 // ───────── 진행 ─────────
 let flashT = 0, shakeT = 0;
@@ -358,7 +365,7 @@ function unitAI(e, dt){ if (e.dead){ if (e.kind === 'unit'){ e.rt -= dt; if (e.r
 function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('band').style.display = 'none'; flashT -= dt; shakeT -= dt;
   // 컨디션: 10분마다 +1, 오를 때 체력을 채움
   while (Date.now() - S.condT >= 600000){ S.condT += 600000; S.units.forEach(u => { if (u.cond < 10){ u.cond++; const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (e){ refreshEnt(e); if (!e.dead) e.hp = e.mhp; } } }); }
-  if (S.dq.day !== day()) dqRoll();
+  if (S.dq.day !== day()) dqRoll(); if ((B.dunT = (B.dunT || 0) - dt) <= 0){ B.dunT = 1; dunTick(); }
   if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0) endDungeon('시간이 끝났습니다 · 실패'); }
   // 생성 (1초마다)
   if (B.phase === 'fight' && B.d && B.mode !== 'mine' && B.spawned < B.cnt){ B.spT -= dt; if (B.spT <= 0){ B.spT += 1; spawnTick(); } }
@@ -480,7 +487,7 @@ addEventListener('pointerup', () => rubbing = false); addEventListener('pointerc
 // ───────── 화면 위 정보 ─────────
 function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent = fmt(S.orb); $('cGold').textContent = fmt(S.gold); if (!B) return;
   if (B.mode === 'stage'){ const st = cur(); $('sName').textContent = stageName(st) + (st.endless ? ' ·' + (S.loop + 1) : ''); $('sWave').textContent = (S.wave + 1) + '/' + st.waves.length; $('sMob').textContent = Math.max(0, B.cnt - B.killed) + '/' + B.cnt; }
-  else { $('sName').textContent = B.mode === 'mine' ? (B.mineId === 'T' ? '채광 던전' : DNAME[B.mineId]) + ' 단계 ' + (B.d.lv + 1) : '토벌 Lv.' + fmtc(B.d.lv); $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? B.ents.filter(x => x.kind === 'ore' && !x.dead).length + '광석' : alive(1).length + ''; }
+  else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 던전'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? B.ents.filter(x => x.kind === 'ore' && !x.dead).length + '광석' : alive(1).length + ''; }
   const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; dt.textContent = Math.floor(B.timer/60) + ':' + String(Math.floor(B.timer % 60)).padStart(2, '0'); } else dt.style.display = 'none';
   $('ethV').textContent = fmtc(S.eth) + ' / ' + fmtc(ethMax()); $('ethBar').style.width = S.eth/ethMax()*100 + '%';
   const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX;
@@ -489,7 +496,7 @@ function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent =
     r.querySelector('small').textContent = e.dead ? Math.ceil(e.rt) + '초' : 'Lv' + u.lv; r.querySelector('.hp span').textContent = '♥ ' + fmt(e.hp) + '/' + fmt(e.mhp); r.querySelector('.hp i').style.width = e.hp/e.mhp*100 + '%'; }
   const gb = $('glbar'), G = [...(B.glSet || [])], gk = G.join(); if (gb.dataset.k !== gk){ gb.dataset.k = gk; gb.innerHTML = G.map(id => '<button data-g="' + id + '" onclick="glCast(\'' + id + '\')"><i></i><span>' + SK[id].n + '<br>' + SK[id].eth + '</span></button>').join(''); }
   for (const b of gb.children){ const v = (B.gl[b.dataset.g] || 0)/SK[b.dataset.g].cd; b.firstChild.style.height = v*100 + '%'; b.classList.toggle('rdy', v >= 1 && S.eth >= SK[b.dataset.g].eth); }
-  const tx = $('tix'), tk2 = B.mode + S.tix.raid + ',' + S.tix.mine; if (tx.dataset.k !== tk2){ tx.dataset.k = tk2; tx.innerHTML = B.mode !== 'stage' ? '' : [['raid', '토벌 티켓', 'g0', 'r'], ['mine', '채광 티켓', 'ore0', 'm']].filter(t => S.tix[t[0]] > 0).map(t => '<button class="' + t[3] + (S.tix[t[0]] >= 20 ? ' full' : '') + '" onclick="tixTap(\'' + t[0] + '\')" aria-label="' + t[1] + ' ' + S.tix[t[0]] + '/20"><i class="hx">' + dcs(t[2], 30) + '</i><span>' + t[1] + ' ' + S.tix[t[0]] + '/20</span></button>').join(''); }
+  const tx = $('tix'), open = S.top >= DUN_OPEN, tk2 = B.mode + open + S.dun.raid.n + ',' + S.dun.mine.n + (S.dun.raid.n && S.dun.mine.n ? '' : Math.floor(Date.now()/1000)); if (tx.dataset.k !== tk2){ tx.dataset.k = tk2; tx.innerHTML = B.mode !== 'stage' || !open ? '' : [['raid', '토벌', 'g0', 'r'], ['mine', '광산', 'ore0', 'm']].map(t => { const n = S.dun[t[0]].n; return '<button class="' + t[3] + (n > 0 ? ' full' : '') + '" onclick="dunTap(\'' + t[0] + '\')" aria-label="' + t[1] + ' 던전 ' + n + '/' + DUN_MAX + '"><i class="hx">' + dcs(t[2], 30) + '</i><span>' + t[1] + ' ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · ' + hms(dunLeft(t[0])) : '') + '</span></button>'; }).join(''); }
   $('bChest').style.display = 'none'; $('bSpd').textContent = 'x' + S.speed; $('bPause').classList.toggle('on', paused);
   badge('bdQuest', qReady()); badge('bdShop', S.dbox.n); badge('bdItem', S.inv.filter(i => i.nw).length); }
 const badge = (id, n) => { const b = $(id); b.style.display = n ? 'block' : 'none'; b.textContent = n > 99 ? '99+' : n; };
@@ -613,12 +620,8 @@ const rwTxt = r => r.gold ? '골드 +' + fmt(r.gold) : r.orb ? '오브 +' + fmtc
 function pQuest(){ qReady(); let h = '<button class="btn qtop" onclick="claimAll()"' + (qReady() ? '' : ' disabled') + '>완료된 모든 퀘스트 보상 받기</button><div class="qsec">일반 퀘스트 · 계속 반복됩니다</div>';
   h += NQ.map(q => { const n = S.nq[q.id], g = q.goal(n), v = Math.min(nqProg(q), g), ok = nqOK(q); return '<div class="qr"><div class="qi">' + ic(16) + '</div><div class="qt"><b>Lv ' + n + '. ' + q.n + '</b>' + (typeof q.d === 'function' ? q.d(n) : q.d) + '<br><em>' + fmtc(v) + ' / ' + fmtc(g) + '</em></div><button class="btn' + (ok ? ' red' : '') + '" onclick="claimN(\'' + q.id + '\')"' + (ok ? '' : ' disabled') + '><b>' + q.rn(n) + '</b>보상 받기</button></div>'; }).join('');
   h += '<div class="qsec">일일 퀘스트 · 매일 4개, 하루 한 번</div>' + S.dq.ids.map(id => { const d = dqDef(id), v = Math.min(S.dq.p[id] || 0, d.goal), dn = S.dq.done[id], ok = dqOK(id); return '<div class="qr"' + (dn ? ' style="opacity:.45"' : '') + '><div class="qi">' + ic(2) + '</div><div class="qt"><b>' + d.n + '</b><em>' + fmtc(v) + ' / ' + fmtc(d.goal) + '</em></div><button class="btn' + (ok ? ' red' : '') + '" onclick="claimD(\'' + id + '\')"' + (ok ? '' : ' disabled') + '><b>' + rwTxt(d.rw) + '</b>' + (dn ? '완료' : '보상 받기') + '</button></div>'; }).join('');
-  if (S.dq.wk) h += '<div class="qr"' + (S.dq.done.wk ? ' style="opacity:.45"' : '') + '><div class="qi">' + ic(2) + '</div><div class="qt"><b>오늘의 던전: ' + DNAME[S.dq.wk] + '</b><em>단계 ' + (dLv(S.dq.wk) + 1) + ' · 티켓 없이 입장</em></div><button class="btn' + (S.dq.done.wk ? '' : ' red') + '" onclick="questDungeon()"' + (S.dq.done.wk ? ' disabled' : '') + '><b>' + (S.dq.done.wk ? '완료' : '입장') + '</b>10분</button></div>';
   return h; }
 function giveRw(r){ if (r.gold) S.gold += r.gold; if (r.orb) S.orb += r.orb; if (r.crystal) S.crystal += r.crystal; }
-// 요일 던전 퀘스트: 누르면 티켓 없이 바로 입장, 전역 스킬 쿨타임 초기화, 그 던전이 '마지막 퀘스트 던전'이 됨
-window.questDungeon = () => { const id = S.dq.wk; if (!id || S.dq.done.wk) return; pop('<h3>' + DNAME[id] + '</h3><p style="text-align:center">단계 ' + (dLv(id) + 1) + ' · 제한 시간 10분<br><span class="gray">지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="questGo()">입장</button></div>'); };
-window.questGo = () => { const id = S.dq.wk; S.dq.done.wk = 1; S.dlast = id; S.wave = 0; enterDungeon(id >= 93 ? 'mine' : 'raidQ', id); save(); };
 window.claimN = id => { const q = NQ.find(x => x.id === id); if (!nqOK(q)) return; const n = S.nq[id];
   if (id === 'q1') S.nc.q1 -= q.goal(n); if (id === 'q3'){ S.nc.q3 -= q.goal(n); S.crystal += Math.min(n, 27)*10 + 30; } if (id === 'q4'){ S.nc.q4 -= 5; S.crystal += 300; }
   if (id === 'q2') S.crystal += 100*n + 200; S.nq[id]++; snd('win'); save(); draw(); };
@@ -629,8 +632,8 @@ function pShop(){ let h = '<div class="shopbox">' + BOXT.map((b, i) => '<div cla
     [1, 10].map(n => '<button class="btn' + (canBox(i, n) ? ' red' : '') + '" style="margin-top:2px" onclick="openBox(' + i + ',' + n + ')"' + (canBox(i, n) ? '' : ' disabled') + '><b>' + (i === 0 ? '상자 ' + n + '개' : cico('crystal') + '-' + fmtc(b.cost*n)) + '</b>' + n + '개 열기</button>').join('') + '</div>').join('') + '</div>';
   h += '<div class="qsec">오브 → 골드 환전</div><div class="pack">' + [[1000, 20000], [100000, 2250000], [10000000, 245000000]].map((p, i) => '<div style="opacity:1;cursor:pointer" onclick="exch(' + i + ')">' + ic(14, 1) + '골드 +' + fmt(p[1]) + '<small>오브 ' + fmt(p[0]) + '</small></div>').join('') + '</div>';
   h += '<div class="qsec">짐꾼</div><div class="note">바닥의 동전과 상자를 주워 옵니다. 지금 Lv.' + S.porter + ' · 초당 ' + Math.round(porterSpd()) + 'px' + (S.porter >= PORTER_MAX ? ' (최고)' : '') + '<br>' + (S.porter < PORTER_MAX ? '<button class="btn' + (S.gold >= porterCost() ? ' red' : '') + '" onclick="porterUp()"' + (S.gold >= porterCost() ? '' : ' disabled') + '><b>' + cico('gold') + '-' + fmt(porterCost()) + '</b> 속도 +15%</button>' : '') + '</div>';
-  h += '<div class="qsec">포춘 티켓 (결제 상품 자리)</div><div class="note">줍는 골드·오브·크리스탈 2배, 경험치 2배, 2배속, 매일 상자 2개. (안내문의 아이템 드랍 2배는 원작 코드에 없어 넣지 않음) 시험판이라 결제 없이 켜고 끌 수 있습니다.<br><button class="btn' + (S.ticket ? ' blue' : '') + '" onclick="S.ticket=!S.ticket;save();draw()">티켓 ' + (S.ticket ? '켜짐' : '꺼짐') + '</button> <button class="btn" onclick="S.crystal+=1000;save();draw()">시험용 크리스탈 +1000</button> <button class="btn" onclick="S.tix.raid=20;S.tix.mine=20;save();draw();toast(\'토벌·채광 티켓 20장씩\')">시험용 티켓 20장씩</button></div>';
-  h += '<div class="qsec">던전 티켓</div><div class="note">토벌 티켓 ' + S.tix.raid + '/20 · 채광 티켓 ' + S.tix.mine + '/20 (필드 상자에서 3/101, 20장이 모이면 나가기 → 던전에서 입장)</div>'; return h; }
+  h += '<div class="qsec">포춘 티켓 (결제 상품 자리)</div><div class="note">줍는 골드·오브·크리스탈 2배, 경험치 2배, 2배속, 매일 상자 2개. (안내문의 아이템 드랍 2배는 원작 코드에 없어 넣지 않음) 시험판이라 결제 없이 켜고 끌 수 있습니다.<br><button class="btn' + (S.ticket ? ' blue' : '') + '" onclick="S.ticket=!S.ticket;save();draw()">티켓 ' + (S.ticket ? '켜짐' : '꺼짐') + '</button> <button class="btn" onclick="S.crystal+=1000;save();draw()">시험용 크리스탈 +1000</button> <button class="btn" onclick="S.dun.raid.n=DUN_MAX;S.dun.mine.n=DUN_MAX;save();draw();toast(\'던전 입장 횟수 채움\')">시험용 던전 입장 채우기</button></div>';
+  return h; }
 const canBox = (i, n) => i === 0 ? S.dbox.n >= n : S.crystal >= BOXT[i].cost*n;
 window.exch = i => { const p = [[1000, 20000], [100000, 2250000], [10000000, 245000000]][i]; if (S.orb < p[0]) return toast('오브가 부족합니다'); S.orb -= p[0]; S.gold += p[1]; snd('coin'); save(); draw(); };
 function boxRoll(i){ const b = BOXT[i], R = []; let p = 1;
@@ -661,14 +664,15 @@ $('bArena').onclick = () => toast('아레나는 준비 중입니다');
 $('bExit').onclick = () => { if (B && B.mode !== 'stage') return pop('<h3>던전 나가기</h3><p style="text-align:center">지금 나가면 보상 없이 끝납니다.</p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="shut();startStage(S.stage,1)">나가기</button></div>');
   let h = '<h3>월드맵</h3><p class="gray" style="text-align:center">월드맵으로 나가면 지금 스테이지는 웨이브 1부터 다시 합니다</p>';
   REG.forEach((R, ri) => { const L = STAGES.filter(s => s.r === ri); if (L[0].gi > S.top) return; h += '<div class="qsec">' + (ri + 1) + '. ' + R[0] + '</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">' + L.map(s => '<button class="btn' + (s.gi === S.stage ? ' blue' : '') + '" style="height:36px;font-size:13px" onclick="goStage(' + s.gi + ')"' + (s.gi > S.top ? ' disabled' : '') + '>' + (ri + 1) + '-' + (s.s + 1) + (s.boss ? ' ☠' : '') + '</button>').join('') + '</div>'; });
-  h += '<div class="qsec">던전 (티켓 20장)</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px"><button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="ticketGo(\'raid\')"' + (S.tix.raid >= 20 ? '' : ' disabled') + '><b>토벌 던전</b>' + DNAME[87] + ' · ' + DNAME[88] + ' · 티켓 ' + S.tix.raid + '/20</button><button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="ticketGo(\'mine\')"' + (S.tix.mine >= 20 ? '' : ' disabled') + '><b>채광 던전</b>광석 60~80개 · 티켓 ' + S.tix.mine + '/20</button></div><p class="gray">티켓은 필드 상자에서 나옵니다. 거대 보스·광산 단계: ' + [87, 88, 89, 90, 93].map(i => DNAME[i] + ' ' + (dLv(i) + 1)).join(' · ') + '. 요일 던전은 일일 퀘스트에 붙습니다(월 오브 광산, 화~토 보스·크리스탈 광산).</p>';
+  h += '<div class="qsec">던전 (8시간마다 1회 충전, 최대 ' + DUN_MAX + '회)</div>' + (S.top < DUN_OPEN ? '<p class="gray">지역 1을 깨면 열립니다.</p>' : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px">' + ['raid', 'mine'].map(k => '<button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="dunTap(\'' + k + '\')"><b>' + DNAME[k] + ' 던전</b>입장 ' + S.dun[k].n + '/' + DUN_MAX + (S.dun[k].n < DUN_MAX ? ' · ' + hms(dunLeft(k)) : '') + '</button>').join('') + '</div>');
   pop(h + '<div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
 window.goStage = gi => { shut(); S.loop = 0; startStage(gi); save(); };
 window.porterUp = () => { if (S.porter >= PORTER_MAX || S.gold < porterCost()) return; S.gold -= porterCost(); S.porter++; snd('up'); save(); draw(); };
-window.tixTap = k => { const n = S.tix[k], nm = k === 'raid' ? '토벌 던전' : '채광 던전', d = k === 'raid' ? DNAME[87] + '·' + DNAME[88] + ' 두 마리를 10분 안에 쓰러뜨립니다. 함께 나오는 잡몹은 지금 웨이브 구성입니다.' : '광석 60~80개를 10분 안에 모두 캡니다. 한 번 칠 때마다 1~4씩 깎이고, 칠 때마다 에테르·오브·크리스탈이 나옵니다.';
-  if (n < 20) return toast(nm + ' 티켓 ' + n + '/20 · 필드 상자를 열 때 3/101 확률로 나옵니다');
-  pop('<h3>' + nm + '</h3><p style="text-align:center">' + d + '<br><span class="gray">티켓 20장을 모두 쓰고, 지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="ticketGo(\'' + k + '\')">입장</button></div>'); };
-window.ticketGo = k => { if (S.tix[k] < 20) return toast('티켓 20장이 필요합니다'); S.tix[k] = 0; S.wave = 0; enterDungeon(k === 'raid' ? 'raidT' : 'mine', k === 'raid' ? 0 : 'T'); save(); }; window.glCast = glCast;
+function dunInfo(k){ const {w, boss} = dunBase(), C = w.C;
+  return k === 'raid' ? '근처 스테이지 보스 <b>' + MOB(boss[0]).n + '</b>의 정예판(Lv.' + fmtc(boss[1]) + ', 체력 20배)과 잡몹 120마리.<br>성공 보상: 골드 약 ' + fmt(5*120*C*1.1) + ' · 오브 약 ' + fmtc(Math.round(5*12*C*1.1)) + ' · 크리스탈 50~400 · 상자 3개 + 잡몹 처치 보상'
+    : '광석 30~40개를 10분 안에 캡니다. 칠 때마다 오브(1/11, 약 ' + fmtc(Math.round(C*3.55)) + ')·크리스탈(1/15, 2~6)·에테르.'; }
+window.dunTap = k => { dunTick(); const n = S.dun[k].n;
+  pop('<h3>' + DNAME[k] + ' 던전</h3><p style="text-align:center">' + dunInfo(k) + '<br><span class="gray">남은 입장 ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · 다음 충전 ' + hms(dunLeft(k)) : '') + ' · 8시간마다 1회 충전<br>들어가면 지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="enterDungeon(\'' + k + '\')"' + (n > 0 ? '' : ' disabled') + '>입장</button></div>'); };
 $('bChest').onclick = () => { if (!B || !B.chests.length) return; let n = 0; const L = []; for (const c of B.chests){ const r = openChest(c); n++; if (r) L.push(r); } B.chests = []; snd('coin'); toast('상자 ' + n + '개 회수' + (L.length ? ' · ' + L.slice(0, 2).join(' · ') + (L.length > 2 ? ' 외' : '') : '')); save(); };
 
 // ───────── 반복 ─────────
@@ -683,5 +687,5 @@ function fit(){ let s = innerWidth/540, H = innerHeight/s; if (H < 860){ s = inn
 addEventListener('resize', fit); fit();
 document.addEventListener('pointerdown', () => { if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); loadSfx(); } catch(e){} } }, {once:true});
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-loadImgs(() => { const i = DC.chest; $('bChest').firstElementChild.style.cssText = 'width:56px;height:56px;background-size:896px 504px;background-position:' + -(i % 16)*56 + 'px ' + -Math.floor(i/16)*56 + 'px'; if (S.dq.day !== day()) dqRoll(); startStage(S.stage, 1); hud(); requestAnimationFrame(frame); });
+loadImgs(() => { dunTick(); const i = DC.chest; $('bChest').firstElementChild.style.cssText = 'width:56px;height:56px;background-size:896px 504px;background-position:' + -(i % 16)*56 + 'px ' + -Math.floor(i/16)*56 + 'px'; if (S.dq.day !== day()) dqRoll(); startStage(S.stage, 1); hud(); requestAnimationFrame(frame); });
 window.__dbg = {get S(){ return S; }, get B(){ return B; }, step, startStage, fresh:() => { fresh(); startStage(0); }};
