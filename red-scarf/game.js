@@ -186,9 +186,8 @@ function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charme
   else if (Math.floor(Math.random()*1001) < (killer && killer.S.pas.has('p_chest') ? 20 : 10)) dropChest(m.x, m.y, V, 0);   // 1001분의 10 (P32면 20)
   if (B.mode === 'raid' && m.elite) dungeonWin(); }
 // ── 바닥 전리품 (우리 방식): 골드는 동전 더미로 떨어지고, 누르거나 문질러서 줍거나 짐꾼이 줍는다
-const COIN_MAX = 60, PICK_R = 30, COIN_AUTO = 1.2;   // 떨어진 골드는 1.2초 뒤 저절로 들어옴 (누르거나 문지르면 바로)
-function dropCoin(x, y, v, big){ const near = B.coins.find(c => Math.hypot(c.x - x, c.y - y) < 22); if (near && !big){ near.v += v; return; }
-  if (B.coins.length >= COIN_MAX){ nearest({x, y}, B.coins).v += v; return; } B.coins.push({x:x + rnd(-6, 6), y:y + rnd(-4, 4), v, t:0, big}); }
+const COIN_MAX = 60, PICK_R = 30;
+function dropCoin(x, y, v){ pickCoin({x, y, v}); }   // 원래처럼 처치하는 순간 골드가 들어옴
 function pickCoin(c){ S.gold += c.v; dq('goldget', c.v); num(c.x, c.y - 16, '+' + fmt(c.v), '#ffd24a'); for (let i = 0; i < 2; i++) fx.push({k:'coin', x:c.x, y:c.y - 6, vx:rnd(-40, 40), vy:rnd(-90, -50), t:0}); snd('coin'); }
 function pickChest(c){ const r = openChest(c); num(c.x, c.y - 24, r || '아이템 획득', '#ffd86a', 1); snd('coin'); }
 function collectAt(x, y){ let n = 0; B.coins = B.coins.filter(c => { if (Math.hypot(c.x - x, c.y - y) < PICK_R){ pickCoin(c); n++; return false; } return true; });
@@ -424,7 +423,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   for (const p of B.proj){ p.t += dt; if (p.kind === 'none'){ if (p.t >= p.d){ p.dead = true; p.fn(); } continue; } const k = Math.min(1, p.t/p.d), tx = p.tg.x, ty = p.tg.y - 18; p.x = p.sx + (tx - p.sx)*k; p.y = p.sy + (ty - p.sy)*k - Math.sin(k*Math.PI)*(p.kind === 'arrow' ? 18 : 8); p.a = Math.atan2(ty - p.sy, tx - p.sx); if (k >= 1){ p.dead = true; if (!p.tg.dead || p.kind === 'big') p.fn(); fx.push({k:'hit', x:tx, y:ty, t:0, c:p.kind === 'magic' || p.kind === 'big' ? '#c890ff' : p.kind === 'holy' ? '#fff3a0' : '#ffe9c0'}); } }
   B.proj = B.proj.filter(p => !p.dead); for (const e of B.ents) if (e.kind === 'mob' && e.dead){ e.fade -= dt*2.5; if (e.fade <= 0) e.gone = true; } else if (e.kind === 'summon' && e.dead) e.gone = true; B.ents = B.ents.filter(e => !e.gone);
   for (const f of fx){ f.t += dt; if (f.k === 'coin'){ f.vy += 260*dt; f.x += f.vx*dt; f.y += f.vy*dt; } } fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .55 : f.k === 'ring' ? .45 : f.k === 'spr' ? f.d : f.k === 'orbit' ? 4 : f.k === 'beam' ? .35 : .25));
-  for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt; if (B.coins.some(c => c.t >= COIN_AUTO)) B.coins = B.coins.filter(c => c.t < COIN_AUTO || (pickCoin(c), false));
+  for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt;
   for (const e of B.ents) if (e.kind === 'unit'){ e.dps = e.dps.filter(x => B.t - x[0] < 5); const v = e.dps.reduce((a, x) => a + x[1], 0)/5; e.u.an.cur = v; if (v > e.u.an.best) e.u.an.best = v; }
   if (S.eth > ethMax()) S.eth = ethMax();
   // 판정
