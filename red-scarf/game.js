@@ -312,7 +312,6 @@ function statusTick(e, dt){ if (e.dead || e.kind === 'ore') return; for (const k
     if (has(e, 'freeze') && e.S.pas.has('p_icerest')) e.hp = Math.min(e.mhp, e.hp + Math.ceil(e.mhp*.01));
     if (e.S.pas.has('p_regen')) heal(e, e, Math.min(20000, e.mhp*.001)*rnd(.7, 1.3), 1);
     if (e.S.pas.has('p_ether') && e.kind === 'unit'){ const v = ri(4, 32)*(e.S.pas.has('p_gather2') ? 2 : 1); S.eth += v; e.u.an.eth += v; }
-    if (e.kind === 'unit' && e.side === 0 && e.hp < e.mhp && dist(e, TW) < PX(200) && (B.mode === 'stage' || B.mode === 'raidT' || B.mode === 'raidQ')) heal(null, e, e.mhp*.001, 1);
     if (e.hp <= 0 && !e.dead) die(e, null); }
   if (e.shdT !== undefined){ e.shdT -= dt; if (e.shdT <= 0){ e.shd = 0; delete e.shdT; } } }
 function unitAI(e, dt){ if (e.dead){ if (e.kind === 'unit'){ e.rt -= dt; if (e.rt <= 0 && B.phase === 'fight') reviveEnt(e, TW.x + rnd(-PX(100), PX(100)), TW.y - 40 + rnd(-PX(50), PX(50))); } return; }
@@ -369,26 +368,26 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   if (S.eth > ethMax()) S.eth = ethMax();
   // 판정
   if (B.phase === 'fight'){
-    if (B.mode !== 'mine' && B.tower.hp <= 0){ if (B.mode === 'stage'){ B.phase = 'fail'; B.pT = 2.2; B.gl = {}; band('게임 오버', '타워가 무너졌습니다 · 이 스테이지를 웨이브 1부터', 2.2); snd('roar'); } else endDungeon('타워가 무너졌습니다 · 실패'); return; }
+    // 넥서스 없음: 출전 유닛이 한꺼번에 모두 쓰러지면 패배 (하나씩 쓰러지면 60초 뒤 부활)
+    const P = B.ents.filter(e => e.kind === 'unit'); if (B.mode !== 'mine' && P.length && P.every(e => e.dead)){ if (B.mode === 'stage'){ B.phase = 'fail'; B.pT = 2.2; B.gl = {}; band('전멸', '이 스테이지를 웨이브 1부터 다시 합니다', 2.2); snd('roar'); } else endDungeon('전멸 · 실패'); return; }
     if (B.mode === 'stage' && B.spawned >= B.cnt && !B.bossDue && !alive(1).length){ const st = cur(); dq('wave', 1); S.regV[st.r] = (S.regV[st.r] || 0) + 1;
       if (S.wave < st.waves.length - 1 || st.endless){ if (S.wave < st.waves.length - 1) S.wave++; else { S.wave = 0; S.loop++; } startWave(); }
       else { B.phase = 'clear'; B.pT = 2.4; band('스테이지 클리어', '다음 스테이지로 이동합니다', 2.4); snd('win'); if (st.gi >= S.top) S.top = st.gi + 1; } save(); } }
   else if (B.phase === 'fail' || B.phase === 'clear' || B.phase === 'dend'){ B.pT -= dt; if (B.pT <= 0){
-    if (B.phase === 'fail'){ S.wave = 0; B.ents = B.ents.filter(e => e.kind === 'unit'); B.proj = []; B.zones = []; B.tower.hp = B.tower.max; B.ents.forEach(e => reviveEnt(e, TW.x + rnd(-40, 40), TW.y - 40)); startWave(); }
+    if (B.phase === 'fail'){ S.wave = 0; B.ents = B.ents.filter(e => e.kind === 'unit'); B.proj = []; B.zones = []; B.ents.forEach(e => reviveEnt(e, TW.x + rnd(-40, 40), TW.y - 40)); startWave(); }
     else if (B.phase === 'clear'){ const st = cur(); S.units.forEach(u => u.an.k = 0); startStage(Math.min(STAGES.length - 1, st.gi + 1)); save(); }
     else { startStage(S.stage, 1); } } } }
 // 몬스터 (매혹되면 편이 바뀜). 스킬은 에테르 없이 게이지·사거리만
 function mobAI(m, dt){ if (m.dead || has(m, 'freeze') || has(m, 'para') || has(m, 'stun')) return; m.born += dt; m.aT -= dt; m.atkT = (m.atkT || 0) - dt;
   if (has(m, 'fear')){ m.x += (m.x - TW.x > 0 ? 1 : -1)*20*dt; m.y += (m.side ? -1 : 1)*20*dt; m.st = 'walk'; return; }
-  let t = null; const F = foesOf(m); if (m.tg && !m.tg.dead && m.tg.side !== m.side && dist(m, m.tg) < 220) t = m.tg; else { const tt = F.filter(isTaunt), n = tt.length ? nearest(m, tt) : nearest(m, F); if (n && (dist(m, n) < 130 || m.side === 0 || isTaunt(n))) t = n; m.tg = t; }
+  let t = null; const F = foesOf(m); if (m.tg && !m.tg.dead && m.tg.side !== m.side && dist(m, m.tg) < 220) t = m.tg; else { const tt = F.filter(isTaunt), n = tt.length ? nearest(m, tt) : nearest(m, F); if (n) t = n; m.tg = t; }
   const spd = effSpd(m);
   if (m.m.sk.length && t && dist(m, t) < 220){ const rate = skGauge(spd); for (const id of m.m.sk){ const k = SK[id] || MSK[id]; m.gg[id] = Math.min(k.cd, (m.gg[id] || 0) + dt*rate); }
     if (B.t - m.lastAct >= Math.min(skGap(spd), atkWait(Math.floor(spd)))) for (const id of m.m.sk){ const k = SK[id] || MSK[id]; if (m.gg[id] >= k.cd && castSkill(m, id)){ m.gg[id] = 0; m.lastAct = B.t; return; } } }
-  const toTower = !t && m.side === 1 && B.mode !== 'mine', tx = t ? t.x : toTower ? TW.x : m.x, ty = t ? t.y : toTower ? TW.y - 14 : m.y, d = Math.hypot(tx - m.x, ty - m.y), rg = toTower ? 54 : m.S.rg + (m.m.giant ? 34 : 14); m.flip = tx > m.x;
+  const home = !t && m.side === 1 && B.mode !== 'mine', tx = t ? t.x : home ? TW.x : m.x, ty = t ? t.y : home ? TW.y - 40 : m.y, d = Math.hypot(tx - m.x, ty - m.y), rg = home ? 40 : m.S.rg + (m.m.giant ? 34 : 14); m.flip = tx > m.x;
   if (d > rg){ if (!has(m, 'root')){ const sp = moveSpd(spd)*(m.m.giant ? .6 : 1)*dt; m.x += (tx - m.x)/d*sp; m.y += (ty - m.y)/d*sp; } m.st = 'walk'; }
-  else { m.st = 'idle'; if (m.aT <= 0 && (t || toTower)){ m.aT = atkWait(Math.floor(spd)); m.atkT = .25; m.lastAct = B.t;
-      if (toTower){ const dd = Math.max(1, Math.round(m.S.at*rnd(.7, 1.3))); B.tower.hp -= dd; B.tower.hitT = .12; num(TW.x + rnd(-24, 24), TW.y - 110, fmt(dd), '#ff6a5a'); }   // 타워는 방어 계산 없이 그대로
-      else if (m.S.role === 'r') shoot(m, t, m.S.t === 1 ? 'magic' : m.S.t === 3 ? 'big' : 'arrow', () => hit(m, t, m.S.at, {basic:1}));
+  else { m.st = 'idle'; if (m.aT <= 0 && t){ m.aT = atkWait(Math.floor(spd)); m.atkT = .25; m.lastAct = B.t;
+      if (m.S.role === 'r') shoot(m, t, m.S.t === 1 ? 'magic' : m.S.t === 3 ? 'big' : 'arrow', () => hit(m, t, m.S.at, {basic:1}));
       else hit(m, t, m.S.at, {basic:1}); } } }
 function basic(e, t){ const role = e.S.role; e.st = 'atk'; e.t = 0; const at = e.S.at;
   if (has(e, 'berserk')){ for (const x of foesOf(e)) if (dist(x, e) < 60) hit(e, x, at, {basic:1}); e.hp -= Math.max(1, Math.round(e.mhp*.001)); sprFx('fx_slash', e.x, e.y - 18, 6, 128, 150, .2, .6, 2); snd('slash'); if (e.hp <= 0) die(e, null); return; }
@@ -435,7 +434,6 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = f
   for (const p of B.portals) if (p.a > .02){ const k = 1 + .07*Math.sin(B.t*6 + p.x); g.globalAlpha = p.a*.9; g.fillStyle = '#1c0828'; g.beginPath(); g.ellipse(p.x, p.y, 28*k, 10*k, 0, 0, 7); g.fill(); g.strokeStyle = '#d060ff'; g.lineWidth = 3; g.stroke(); g.globalAlpha = p.a*.55; g.strokeStyle = '#ffc8ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(p.x, p.y, 17*k, 6*k, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
   for (const v of B.vapors){ g.globalAlpha = Math.min(1, (60 - v.t)/5)*.7; g.fillStyle = '#ff8ad8'; g.beginPath(); g.arc(v.x + Math.sin(B.t*3 + v.x)*3, v.y - 10 - Math.sin(B.t*2 + v.y)*4, 3 + Math.min(4, v.v/6), 0, 7); g.fill(); g.globalAlpha = 1; }
   for (const c of B.chests) tile('chest', c.x - 14, c.y - 26 + Math.sin(c.t*3)*1.5, 28);
-  if (B.mode !== 'mine') drawTower();
   const E = B.ents.slice().sort((a, b) => (b.dead - a.dead) || a.y - b.y); for (const e of E) drawEnt(e);
   for (const p of B.proj){ if (p.kind === 'none') continue; if (p.kind === 'arrow'){ g.strokeStyle = '#f4e6c8'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - Math.cos(p.a)*9, p.y - Math.sin(p.a)*9); g.lineTo(p.x, p.y); g.stroke(); }
     else { const c = p.kind === 'holy' ? '#fff3a0' : p.kind === 'big' ? '#ff9a6a' : '#c890ff', r = p.kind === 'big' ? 6 : 4; g.globalCompositeOperation = 'lighter'; g.fillStyle = c; g.globalAlpha = .35; g.beginPath(); g.arc(p.x, p.y, r*2, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } }
@@ -595,7 +593,7 @@ window.questDungeon = () => { const id = S.dq.wk; if (!id || S.dq.done.wk) retur
 window.questGo = () => { const id = S.dq.wk; S.dq.done.wk = 1; S.dlast = id; S.wave = 0; enterDungeon(id >= 93 ? 'mine' : 'raidQ', id); save(); };
 window.claimN = id => { const q = NQ.find(x => x.id === id); if (!nqOK(q)) return; const n = S.nq[id];
   if (id === 'q1') S.nc.q1 -= q.goal(n); if (id === 'q3'){ S.nc.q3 -= q.goal(n); S.crystal += Math.min(n, 27)*10 + 30; } if (id === 'q4'){ S.nc.q4 -= 5; S.crystal += 300; }
-  S.nq[id]++; if (id === 'q2' && B){ B.tower.max = towerMax(); B.tower.hp = B.tower.max; } snd('win'); save(); draw(); };
+  if (id === 'q2') S.crystal += 100*n + 200; S.nq[id]++; snd('win'); save(); draw(); };
 window.claimD = id => { if (!dqOK(id)) return; S.dq.done[id] = 1; giveRw(dqDef(id).rw); snd('win'); save(); draw(); };
 window.claimAll = () => { let n = 0; for (const q of NQ) while (nqOK(q) && n < 60){ claimN(q.id); n++; } for (const id of S.dq.ids) if (dqOK(id)){ S.dq.done[id] = 1; giveRw(dqDef(id).rw); n++; } if (n) toast('보상 ' + n + '개를 받았습니다'); save(); draw(); };
 // 상점 (13·16장)
