@@ -133,9 +133,11 @@ const SKL = [
 const SK = {}; SKL.forEach(s => SK[s.id] = s);
 const CLS_SK = i => SKL.filter(s => s.c === i).map(s => s.id);
 // 몬스터 전용 스킬 (가격 0)
-const MSK = {
+const MSK = { // 효과는 정리본 미확인 → 우리가 정함 (에테르 50~2,000 · 쿨타임 5~50초 범위 안)
   m_plague:{n:'역병', eth:50, cd:10, s:'plague', time:10}, m_slow:{n:'둔화', eth:50, cd:8, s:'slow', time:8}, m_atkdn:{n:'약화', eth:60, cd:9, s:'atkDn', time:10}, m_defdn:{n:'방어 붕괴', eth:60, cd:9, s:'defDn', time:10},
   m_bolt:{n:'저주탄', eth:80, cd:6, dmg:2}, m_heal:{n:'어둠의 치유', eth:80, cd:8, heal:.25}, m_roar:{n:'포효', eth:200, cd:15, aoe:1.5},
+  m_summon:{n:'무리 부르기', eth:300, cd:20, summon:2}, m_spit:{n:'독 뱉기', eth:70, cd:7, dmg:1, s:'poison', time:5}, m_slam:{n:'내려찍기', eth:120, cd:10, dmg:1.5, s:'stun', time:2},
+  m_howl:{n:'울부짖음', eth:150, cd:14, aoeS:'fear', time:3}, m_harden:{n:'단단해지기', eth:100, cd:16, self:'defUp', time:8}, m_frenzy:{n:'광란', eth:100, cd:16, self:'atkUp', time:8}, m_drain:{n:'생명 흡수', eth:2000, cd:50, dmg:1.5, leech:1},
 };
 // 버프·디버프
 const BUFF = {poison:'독', plague:'역병', spdUp:'속도 상승', atkUp:'공격 상승', defUp:'방어 상승', slow:'속도 감소', atkDn:'공격 감소', defDn:'방어 감소', expUp:'경험치 상승', bullet:'탄환', root:'이동 불가', stun:'행동 불가', shield:'보호막', freeze:'빙결', mech:'탑승', berserk:'광폭', stealth:'은신', taunt:'도발', counter:'반격', bleed:'출혈', fear:'공포', reserve:'부활 예약', para:'마비', charm:'매혹', undead:'언데드', regen:'자동 회복', doom:'죽음의 선고'};
@@ -148,6 +150,7 @@ const PAS = [
   ['p_im_death', '즉사 면역'], ['p_im_charm', '유혹 면역'], ['p_im_stun', '행동 불가 면역'], ['p_im_poison', '독 면역'], ['p_im_bleed', '출혈 면역'], ['p_im_fear', '공포 면역'], ['p_im_para', '마비 면역'], ['p_im_undead', '언데드 면역'], ['p_im_doom', '죽음의 선고 면역'], ['p_im_plague', '역병 면역'],
   ['p_bufflong', '버프 지속 2배'], ['p_mine', '채광'], ['p_gold', '골드 ×1.5'], ['p_exp', '경험치 +50%'], ['p_ethsave', '에테르 절약 20%'], ['p_cdr', '쿨타임 −10%'], ['p_chest', '상자 드랍 2%'], ['p_surecharm', '유혹 확정'], ['p_suredeath', '즉사 확정'],
   ['p_leech', '흡혈'], ['p_killheal', '처치 회복'], ['p_lowdodge', '저체력 회피'], ['p_lowatk', '저체력 공격'], ['p_lowspd', '저체력 속도'],
+  ['p_im_root', '이동 불가 면역'], ['p_gather2', '에테르 모으기 2배'], ['p_heal2', '받는 회복 2배'],
   ['p_atk10', '최종 공격 +10%'], ['p_hp10', '최종 체력 +10%'], ['p_df0', '물리 방어 +10%'], ['p_df1', '마법 방어 +10%'], ['p_df2', '화살 방어 +10%'], ['p_df3', '포탄 방어 +10%'],
 ];
 const PAS_N = {}; PAS.forEach(p => PAS_N[p[0]] = p[1]);
@@ -194,8 +197,8 @@ const MON = [];
     '오크', '오크 전사', '늑대', '와르그', '미라', '유령', '와이트', '놀 사수', '오크 주술사', '오크 사제', '해골 궁병', '망령',
     '오우거', '트롤', '오크 기사', '흡혈귀', '그림자', '엘프 마법사', '엘프 명궁', '켄타우로스', '외눈 거인', '바위 거인', '불의 거인', '죽음의 기사'];
   const DF_MID = [12, 14, 16, 18, 20, 24, 28, 30, 34, 40, 60, 325];
-  const PASS = {m11:['explode'], m17:['noarrow'], m25:['lowatk'], m27:['leech'], m33:['noquake'], m34:['firedrink'], m28:['nocannon'], m35:['im_all']};
-  const SKM = {m16:'m_plague', m20:'m_bolt', m21:'m_heal', m28:'m_defdn', m29:'m_atkdn', m35:'m_slow', m24:'m_roar'};
+  const PASS = {m11:['explode'], m17:['noarrow'], m18:['icerest'], m23:['nomagic'], m25:['lowatk'], m27:['leech'], m29:['nomagic'], m33:['noquake'], m34:['firedrink'], m28:['nocannon'], m35:['im_all'], m08:['lowatk'], m12:['leech']};
+  const SKM = {m02:'m_howl', m03:'m_spit', m07:'m_slam', m09:'m_spit', m10:'m_drain', m13:'m_frenzy', m14:'m_howl', m15:'m_summon', m16:'m_plague', m18:'m_harden', m19:'m_slow', m20:'m_bolt', m21:'m_heal', m22:'m_atkdn', m24:'m_roar', m25:'m_harden', m26:'m_frenzy', m27:'m_drain', m28:'m_defdn', m29:'m_atkdn', m31:'m_summon', m32:'m_slam', m33:'m_slam', m35:'m_slow'};
   for (let i = 0; i < 36; i++){ const k = 'm' + String(i).padStart(2, '0'), band = Math.floor(i/12), j = i % 12;
     const hp = band === 0 ? geo(12, 768, j, 12) : band === 1 ? geo(744, 7266, j, 12) : geo(9018, 103614, j, 12);
     const at = band === 0 ? geo(1, 24, j, 12) : band === 1 ? geo(30, 820, j, 12) : geo(1112, 5658, j, 12);
