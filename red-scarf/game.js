@@ -22,7 +22,7 @@ function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
 S = load() || fresh(); if (!S.presets){ S.presets = {}; S.autoPre = true; S.curPre = ''; } if (S.raidTier === undefined) S.raidTier = 0; if (S.soul === undefined){ S.soul = 0; S.board = {c:[], t:0, pity:0}; } S.units.forEach(u => u.tr = u.tr || []);
-const manaMax = () => 280 + 20*S.nq.q1, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
+const MJ = u => MANA_JOB[u ? u.cls : 1] || [MANA_MAX, 5, 3], manaMax = u => MJ(u)[0] + 20*(S.nq.q1 - 1), towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const canPay = c => S.soul + S.crystal >= c, payMix = c => { const a = Math.min(S.soul, c); S.soul -= a; S.crystal -= c - a; };
 const payTxt = c => c <= S.soul ? cico('soul') + '-' + fmtc(c) : S.soul <= 0 ? cico('crystal') + '-' + fmtc(c) : cico('soul') + '-' + fmtc(S.soul) + ' ' + cico('crystal') + '-' + fmtc(c - S.soul);
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
@@ -102,7 +102,7 @@ function addBuff(e, s, time){ if (!e || e.dead || e.kind === 'ore') return false
   if (!DEBUFF.includes(s) && e.S.pas.has('p_bufflong')) time *= 2; if (s === 'doom' && has(e, 'doom')) return true;
   if (s === 'atkUp') delete e.bf.atkDn; if (s === 'atkDn') delete e.bf.atkUp; e.bf[s] = Math.max(e.bf[s] || 0, time); return true; }
 function clearDebuff(e){ for (const k of DEBUFF) delete e.bf[k]; }
-function mkUnitEnt(u, i){ const s = ustats(u), a = (i/PARTY_MAX)*Math.PI*2; return {id:eid++, side:0, kind:'unit', u, x:TW.x + Math.cos(a)*40, y:TW.y - 40 + Math.sin(a)*18, hp:s.hp, mhp:s.hp, S:s, st:'walk', t:Math.random(), aT:rnd(.2, .6), tg:null, dead:false, rt:0, bf:{}, gg:{}, lastAct:-9, shd:0, bul:0, flip:false, hitT:0, dps:[], mp:manaMax()*MANA_START, mmp:manaMax()}; }
+function mkUnitEnt(u, i){ const s = ustats(u), a = (i/PARTY_MAX)*Math.PI*2; return {id:eid++, side:0, kind:'unit', u, x:TW.x + Math.cos(a)*40, y:TW.y - 40 + Math.sin(a)*18, hp:s.hp, mhp:s.hp, S:s, st:'walk', t:Math.random(), aT:rnd(.2, .6), tg:null, dead:false, rt:0, bf:{}, gg:{}, lastAct:-9, shd:0, bul:0, flip:false, hitT:0, dps:[], mp:manaMax(u)*MANA_START, mmp:manaMax(u)}; }
 function refreshEnt(e){ if (!e.u || e.kind !== 'unit') return; const s = ustats(e.u), r = e.mhp ? e.hp/e.mhp : 1; if (e.sealed) s.pas = new Set(); e.S = s; e.mhp = s.hp; if (!e.dead) e.hp = Math.min(s.hp, Math.ceil(s.hp*r)); }
 // 몬스터: 체력 = 기본 + 4.25L, 공격 = 기본 + 0.475L(기본 0이면 0), 방어 = int(기본 + 0.045L)(기본 0이면 0)
 function mkMob(k, lv, x, y, o){ const m = MOB(k), hp = Math.round(m.hp + 4.25*lv); return Object.assign({id:eid++, side:1, kind:'mob', m, k, lv, x, y, hp, mhp:hp, S:{at:m.at > 0 ? m.at + .475*lv : 0, df:m.df.map(d => d > 0 ? Math.floor(d + .045*lv) : 0), cr:m.cr, spd:m.spd, ratio:m.ratio, t:m.t, rg:m.rg*RU, role:m.rg >= 2 ? 'r' : 'm', pas:new Set(m.pas)}, st:'walk', t:Math.random()*5, aT:rnd(.4, 1.2), tg:null, dead:false, fade:1, bf:{}, gg:{}, lastAct:-9, hitT:0, flip:Math.random() < .5, born:0}, o || {}); }
@@ -394,7 +394,7 @@ function unitAI(e, dt){ if (e.dead){ if (e.kind === 'unit'){ e.rt -= dt; if (e.r
   const spd = effSpd(e); e.aT -= dt;
   if (!e.tg || e.tg.dead || e.tg.side === e.side || Math.random() < .02) e.tg = pickT(e, 0);
   // 스킬: 장착한 것만. 게이지 = 초당 60 × (1 + log2(min(속도, 14))), 마지막 행동 뒤 min(2×속도, 24)프레임, 자기 마나
-  if (e.kind === 'unit'){ e.mmp = manaMax(); const m0 = e.mp || 0; e.mp = Math.min(e.mmp, m0 + MANA_REGEN*dt); if (e.mp > m0) dq('ethget', e.mp - m0); }
+  if (e.kind === 'unit'){ e.mmp = manaMax(e.u); const m0 = e.mp || 0; e.mp = Math.min(e.mmp, m0 + MJ(e.u)[1]*dt); if (e.mp > m0) dq('ethget', e.mp - m0); }
   if (e.kind === 'unit' && !e.charmed){ const u = e.u, rate = skGauge(spd)*(1 + ((e.S.tr || {}).gg || 0)/100), cdm = e.S.pas.has('p_cdr') ? .9 : 1;
     for (const id in u.sk){ const m = u.mac[id]; if (!m || !m.on || isGlobal(id) || !exclOK(u, id)) continue; e.gg[id] = Math.min(SK[id].cd*cdm, (e.gg[id] || 0) + dt*rate); }
     if (B.t - e.lastAct >= Math.min(skGap(spd), atkWait(Math.floor(spd), e.S.fixed))) for (const id of skOrder(u)){ const m = u.mac[id], k = SK[id]; if (!m || !m.on || isGlobal(id) || !exclOK(u, id) || (e.gg[id] || 0) < k.cd*cdm) continue; const cost = Math.floor(k.eth*(e.S.pas.has('p_ethsave') ? .8 : 1)*(1 - ((e.S.tr || {}).eth || 0)/100)); if ((e.mp || 0) < cost || !condOK(e, id)) continue;
@@ -461,7 +461,7 @@ function mobAI(m, dt){ if (m.dead || has(m, 'freeze') || has(m, 'para') || has(m
   else { m.st = 'idle'; if (m.aT <= 0 && t){ m.aT = atkWait(Math.floor(spd)); m.atkT = .25; m.lastAct = B.t;
       if (m.S.role === 'r') shoot(m, t, m.S.t === 1 ? 'magic' : m.S.t === 3 ? 'big' : 'arrow', () => hit(m, t, m.S.at, {basic:1}));
       else hit(m, t, m.S.at, {basic:1}); } } }
-function basic(e, t){ const role = e.S.role; e.st = 'atk'; e.t = 0; const at = e.S.at; if (e.kind === 'unit') e.mp = Math.min(e.mmp || MANA_MAX, (e.mp || 0) + MANA_HIT);
+function basic(e, t){ const role = e.S.role; e.st = 'atk'; e.t = 0; const at = e.S.at; if (e.kind === 'unit') e.mp = Math.min(e.mmp || MANA_MAX, (e.mp || 0) + MJ(e.u)[2]);
   if (has(e, 'berserk')){ for (const x of foesOf(e)) if (dist(x, e) < 60) hit(e, x, at, {basic:1}); e.hp -= Math.max(1, Math.round(e.mhp*.001)); sprFx('fx_slash', e.x, e.y - 18, 6, 128, 150, .2, .6, 2); snd('slash'); if (e.hp <= 0) die(e, null); return; }
   if (role === 'm'){ snd('slash'); hit(e, t, at, {basic:1}); sprFx('fx_slash', t.x + (e.x < t.x ? -6 : 6), t.y - 18, 6, 128, 150, .2, .35, Math.floor(Math.random()*3)); }
   else shoot(e, t, role === 'r' ? (e.S.t === 3 ? 'big' : 'arrow') : role === 'h' ? 'holy' : 'magic', () => { hit(e, t, at, {basic:1}); snd('hit'); }); }
@@ -602,7 +602,7 @@ function pDet(){ const u = S.units.find(x => x.id === DU); if (!u){ PN = 'unit';
   h += '<div class="dline"><b class="num">Lv. ' + u.lv + '</b><b>' + u.name + '</b><span style="color:#6ab8ff;font-size:12px">Exp.</span><span class="bar xp" style="height:16px"><i style="width:' + Math.min(100, u.exp/need*100) + '%"></i><span style="line-height:16px">' + fmt(u.exp) + '/' + fmt(need) + '</span></span></div>';
   const gm = GRADE_M[u.grade];
   h += '<div class="stg"><div><em>공격</em>' + fmt(s.at) + ' <span class="g">+' + (c.g.at[c.at] + (c.atk > 0 ? 1.875 : 0)).toFixed(2) + '</span></div><div><em>체력</em>' + fmt(e ? e.hp : s.hp) + '/' + fmt(s.hp) + '</div><div><em>속도</em>' + s.spd + '</div><div><em>치명</em>' + (s.cr/30).toFixed(2) + '%</div>' +
-    s.df.map((d, i) => '<div><em>' + AT_N[i] + '방어</em>' + d.toFixed(1) + '</div>').join('') + '<div><em>비율</em>' + c.ratio + '</div><div><em>공격 유형</em>' + AT_N[c.at] + '</div><div><em>마나 상한</em>' + manaMax() + '</div><div><em>환생</em>' + u.reinc + '</div></div>';
+    s.df.map((d, i) => '<div><em>' + AT_N[i] + '방어</em>' + d.toFixed(1) + '</div>').join('') + '<div><em>비율</em>' + c.ratio + '</div><div><em>공격 유형</em>' + AT_N[c.at] + '</div><div><em>마나</em>' + manaMax(u) + ' · 초당 ' + MJ(u)[1] + '</div><div><em>환생</em>' + u.reinc + '</div></div>';
   h += '<div class="trs">' + TRAIT_AT.map((n, i) => { const t = (u.tr || [])[i]; return t ? '<button class="trc" style="--rc:' + TRAIT_RC[t.r] + '" onclick="trPop(' + u.id + ',' + i + ')"><small>' + TRAIT_R[t.r] + '</small>' + trTxt(t) + '</button>' : '<div class="trc lk"><small>각인 ' + (i + 1) + '</small>환생 ' + n + '회</div>'; }).join('') + '</div>';
   h += '<div class="eqs">' + SLOTN.map((n, i) => { const it = u.eq[i] && itemOf(u.eq[i]); return '<div class="slot" style="border-color:' + (it ? IG_C[it.g - 1] : '#3a3c44') + '" onclick="' + (it ? 'itemPop(' + it.id + ',' + u.id + ')' : '') + '">' + (it ? dcs(baseOf(it).ic, 48) : n) + '</div>'; }).join('') + '</div>';
   h += '<div class="tabs">' + [['inv', '인벤토리'], ['sk', '스킬'], ['cls', '직업 변경'], ['an', '전투분석']].map(t => '<button class="' + (DT === t[0] ? 'sel' : '') + '" onclick="dtab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
@@ -633,7 +633,7 @@ window.skOn = (id, uid) => { const u = S.units.find(x => x.id === uid), m = u.ma
 function carou(){ const k = CC.i, c = CLS[k], side = [-2, -1, 0, 1, 2].map(d => ((k - 1 + d + 50) % 25) + 1);
   let h = '<div class="carou"><button class="ar" style="left:2px" onclick="ccMove(-1)" aria-label="이전 직업">‹</button>' + side.map((x, j) => '<div class="c' + (j === 2 ? ' sel' : '') + '"><img src="' + MODEL[x] + '" alt=""><span>' + '★'.repeat(CLS[x].tier) + '</span></div>').join('') + '<button class="ar" style="right:2px" onclick="ccMove(1)" aria-label="다음 직업">›</button><span class="cn">' + k + '. ' + c.n + ' · ' + WF[c.wf] + ' · ' + AT_N[c.at] + ' · 비율 ' + c.ratio + '</span></div>';
   const gm = GRADE_M[CC.g]; h += '<div class="stg" style="margin-top:6px"><div><em>체력</em>' + fmt(gm*c.hp) + ' <span class="g">+' + c.g.hp + '</span></div><div><em>공격</em>' + fmt(gm*c.atk) + ' <span class="g">+' + c.g.at[c.at] + '</span></div><div><em>속도</em>' + c.spd + '</div><div><em>사거리</em>' + c.rg + '</div>' +
-    c.def.map((d, i) => '<div><em>' + AT_N[i] + '</em>' + (gm*d).toFixed(1) + '</div>').join('') + '</div><div class="note" style="padding:2px">가르치는 스킬: ' + (CLS_SK(k).map(id => SK[id].n + '(' + SK[id].req + ')').join(', ') || '없음') + '</div>'; return h; }
+    c.def.map((d, i) => '<div><em>' + AT_N[i] + '</em>' + (gm*d).toFixed(1) + '</div>').join('') + '<div><em>마나</em>' + MANA_JOB[k][0] + ' · 초당 ' + MANA_JOB[k][1] + '</div></div><div class="note" style="padding:2px">가르치는 스킬: ' + (CLS_SK(k).map(id => SK[id].n + '(' + SK[id].req + ')').join(', ') || '없음') + '</div>'; return h; }
 function cardRow(){ const k = CC.i; return '<div class="cards">' + GRADE_N.map((n, i) => '<button class="' + (CC.g === i ? 'sel' : '') + '" onclick="ccG(' + i + ')"><span class="cg" style="color:' + GRADE_C[i] + '">' + n + '</span><b>' + (CLS[k].free && i === 0 ? '∞' : S.cards[k][i]) + '</b></button>').join('') + '</div>'; }
 const reDraw = () => PN === 'det' ? draw() : hireOpen();
 window.ccMove = d => { CC.i = ((CC.i - 1 + d + 25) % 25) + 1; const f = S.cards[CC.i].findIndex(n => n > 0); CC.g = f < 0 ? 0 : f; snd('click'); reDraw(); };
