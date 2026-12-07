@@ -16,7 +16,7 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, raidTier:0, presets:{}, autoPre:true, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, raidTier:0, presets:{}, autoPre:true, bed:0, pmax:PARTY_START, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
@@ -24,6 +24,11 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){
 S = load() || fresh(); if (!S.presets){ S.presets = {}; S.autoPre = true; S.curPre = ''; } if (S.raidTier === undefined) S.raidTier = 0;
 const ethMax = () => 100*S.nq.q1 + 400, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
+const regDone = () => { let c = 0; for (let r = 0; r < REG.length; r++){ const L = STAGES.filter(s => s.r === r), last = L[L.length - 1]; if (last && S.top > last.gi) c++; } return c; };
+const partyMax = () => Math.min(PARTY_MAX, PARTY_START + regDone()), unitMax = () => Math.min(UNIT_MAX, UNIT_START + (S.bed || 0)), bedCost = () => 50 + 25*(S.bed || 0);
+const mobF = r => Math.max(1, Math.min(PARTY_MAX, PARTY_START + r)/8);   // 지역 r에서 예상되는 출전 칸 수 ÷ 8
+if (S.bed === undefined){ S.bed = Math.max(0, S.units.length - UNIT_START); S.pmax = partyMax(); }
+party().slice(partyMax()).forEach(u => u.on = false);
 function dq(id, n){ if (S.dq.day !== day()) dqRoll(); if (S.dq.ids.includes(id)) S.dq.p[id] = (S.dq.p[id] || 0) + n; }
 const dayN = s => { const [y, m, d] = s.split('-').map(Number); return Math.round(new Date(y, m - 1, d).getTime()/86400000); };
 // 하루가 바뀌면: 일일 퀘스트 4개 + 요일 던전 퀘스트, 무료 상자 (지난 날 수만큼, 티켓이면 2개씩, 최대 99)
@@ -85,7 +90,7 @@ function addBuff(e, s, time){ if (!e || e.dead || e.kind === 'ore') return false
   if (!DEBUFF.includes(s) && e.S.pas.has('p_bufflong')) time *= 2; if (s === 'doom' && has(e, 'doom')) return true;
   if (s === 'atkUp') delete e.bf.atkDn; if (s === 'atkDn') delete e.bf.atkUp; e.bf[s] = Math.max(e.bf[s] || 0, time); return true; }
 function clearDebuff(e){ for (const k of DEBUFF) delete e.bf[k]; }
-function mkUnitEnt(u, i){ const s = ustats(u), a = (i/8)*Math.PI*2; return {id:eid++, side:0, kind:'unit', u, x:TW.x + Math.cos(a)*40, y:TW.y - 40 + Math.sin(a)*18, hp:s.hp, mhp:s.hp, S:s, st:'walk', t:Math.random(), aT:rnd(.2, .6), tg:null, dead:false, rt:0, bf:{}, gg:{}, lastAct:-9, shd:0, bul:0, flip:false, hitT:0, dps:[]}; }
+function mkUnitEnt(u, i){ const s = ustats(u), a = (i/PARTY_MAX)*Math.PI*2; return {id:eid++, side:0, kind:'unit', u, x:TW.x + Math.cos(a)*40, y:TW.y - 40 + Math.sin(a)*18, hp:s.hp, mhp:s.hp, S:s, st:'walk', t:Math.random(), aT:rnd(.2, .6), tg:null, dead:false, rt:0, bf:{}, gg:{}, lastAct:-9, shd:0, bul:0, flip:false, hitT:0, dps:[]}; }
 function refreshEnt(e){ if (!e.u || e.kind !== 'unit') return; const s = ustats(e.u), r = e.mhp ? e.hp/e.mhp : 1; if (e.sealed) s.pas = new Set(); e.S = s; e.mhp = s.hp; if (!e.dead) e.hp = Math.min(s.hp, Math.ceil(s.hp*r)); }
 // 몬스터: 체력 = 기본 + 4.25L, 공격 = 기본 + 0.475L(기본 0이면 0), 방어 = int(기본 + 0.045L)(기본 0이면 0)
 function mkMob(k, lv, x, y, o){ const m = MOB(k), hp = Math.round(m.hp + 4.25*lv); return Object.assign({id:eid++, side:1, kind:'mob', m, k, lv, x, y, hp, mhp:hp, S:{at:m.at > 0 ? m.at + .475*lv : 0, df:m.df.map(d => d > 0 ? Math.floor(d + .045*lv) : 0), cr:m.cr, spd:m.spd, ratio:m.ratio, t:m.t, rg:m.rg*RU, role:m.rg >= 2 ? 'r' : 'm', pas:new Set(m.pas)}, st:'walk', t:Math.random()*5, aT:rnd(.4, 1.2), tg:null, dead:false, fade:1, bf:{}, gg:{}, lastAct:-9, hitT:0, flip:Math.random() < .5, born:0}, o || {}); }
@@ -94,20 +99,20 @@ function band(a, b, t){ $('bandT').textContent = a; $('bandS').textContent = b |
 function newField(mode){ const old = B && B.mode === 'stage' && mode === 'stage' ? B.ents.filter(e => e.kind === 'unit') : [];  /* 던전에 들어가고 나올 때는 모두 다시 일어남 */ B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
   party().forEach((u, i) => { const e = mkUnitEnt(u, i), o = old.find(x => x.u === u); if (o && o.dead){ e.dead = true; e.hp = 0; e.rt = o.rt; e.st = 'die'; e.t = 9; } B.ents.push(e); }); fx = []; }
 function startStage(gi, keep){ S.stage = gi; if (!keep) S.wave = 0; newField('stage'); S.eth = Math.min(S.eth, ethMax()); startWave(); }
-function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S.loop : 0; return {lv:w.lv + 1200*lp, cnt:w.cnt, C:w.C + 1100*lp, mobs:w.mobs}; }
+function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S.loop : 0; return {lv:w.lv + 1200*lp, cnt:Math.round(w.cnt*mobF(st.r)), C:w.C + 1100*lp, mobs:w.mobs}; }
 // 나오는 자리: 원작 (625±150, 1,400±250), 타워 (625, 300) → 타워 위쪽 1,100±250
 function setPortals(){ const P = []; for (let i = 0; i < 3; i++) P.push({x:W/2 + (i - 1)*PX(150), y:Math.max(70, TW.y - PX(1100) + rnd(-PX(120), PX(60))), a:0}); B.portals = P; }
 function startWave(){ const st = cur(), d = waveData(), last = S.wave === st.waves.length - 1;
-  Object.assign(B, {d, cnt:d.cnt, spawned:0, killed:0, spT:1, phase:'fight', bossDue:last && st.boss && !st.endless ? 1 : 0}); setPortals();
+  Object.assign(B, {d, f:mobF(st.r), cnt:d.cnt, spawned:0, killed:0, spT:1, phase:'fight', bossDue:last && st.boss && !st.endless ? 1 : 0}); setPortals();
   autoPre(B.bossDue ? 'boss' : 'hunt');
-  for (let i = 0; i < 5; i++) spawnOne();                                                       // 전투 시작: 5마리 바로
+  for (let i = 0; i < Math.round(5*(B.f || 1)); i++) spawnOne();                                                       // 전투 시작: 5마리 바로
   if (B.mode === 'stage' && !B.ship && oneIn(51)) B.ship = {x:-60, y:rnd(110, 220), vx:18, t:0, n:ri(8, 15)};   // 비공정 1/51
   band('Wave ' + (S.wave + 1) + ' Start', stageName(st) + (st.endless ? ' · ' + (S.loop + 1) + '바퀴' : '') + (B.bossDue ? ' · 보스 웨이브' : ''), 1.6); }
 // 적 생성 (11.6절): 1초마다 살아 있는 적 5 미만 → 10마리, 20 미만 → 1~4마리. 남은 생성 수가 10 이하가 되면 그 차례는 보스 1마리만
 function spawnOne(){ if (!B.d || B.spawned >= B.cnt) return 0; const p = pick(B.portals);
-  if (B.bossDue && B.cnt - B.spawned <= 10){ B.bossDue = 0; B.spawned++; const st = cur(), [k, lv] = st.boss; B.ents.push(mkMob(k, lv, p.x, p.y, {boss:1, native:1})); band('보스 등장', MOB(k).n + ' Lv.' + fmtc(lv), 1.4); snd('roar'); return 2; }
+  if (B.bossDue && B.cnt - B.spawned <= 10){ B.bossDue = 0; B.spawned++; const st = cur(), [k, lv] = st.boss; const bm = mkMob(k, lv, p.x, p.y, {boss:1, native:1}); bm.mhp = bm.hp = Math.round(bm.hp*(B.f || 1)); B.ents.push(bm); band('보스 등장', MOB(k).n + ' Lv.' + fmtc(lv), 1.4); snd('roar'); return 2; }
   B.ents.push(mkMob(pick(B.d.mobs), B.d.lv, p.x + rnd(-PX(150), PX(150))/3, p.y + rnd(-10, 10), {native:1})); B.spawned++; p.a = 1; return 1; }
-function spawnTick(){ const a = alive(1).length, n = a < 5 ? 10 : a < 20 ? ri(1, 4) : 0; for (let i = 0; i < n; i++) if (spawnOne() !== 1) break; }
+function spawnTick(){ const f = B.f || 1, a = alive(1).length, n = a < 5*f ? Math.round(10*f) : a < 20*f ? ri(1, 4) : 0; for (let i = 0; i < n; i++) if (spawnOne() !== 1) break; }
 const alive = side => B.ents.filter(e => e.side === side && !e.dead && e.kind !== 'ore');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function nearest(e, L){ let b = null, bd = 1e18; for (const x of L){ const d = (x.x - e.x)**2 + (x.y - e.y)**2; if (d < bd){ bd = d; b = x; } } return b; }
@@ -321,8 +326,8 @@ function raidReward(t){ const d = raidTier(t), C = d.C, ar = d.mobs.reduce((a, k
 function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 1을 깨면 열립니다');
   if (S.dun[k].n <= 0) return toast('다음 충전까지 ' + hms(dunLeft(k))); S.dun[k].n--; if (S.dun[k].n === DUN_MAX - 1) S.dun[k].t = Date.now();
   S.wave = 0; shut(); closeP(); autoPre(k === 'raid' ? 'boss' : 'mine');
-  if (k === 'raid'){ const t = S.raidTier + 1, d = raidTier(t); newField('raid'); B.raidT = t; B.timer = 600; B.gl = {}; B.d = {lv:d.lv, C:d.C, mobs:d.mobs}; B.cnt = 120; B.spawned = 0; setPortals();
-    const e = mkMob(d.boss[0], d.boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
+  if (k === 'raid'){ const t = S.raidTier + 1, d = raidTier(t); newField('raid'); B.raidT = t; B.timer = 600; B.gl = {}; B.d = {lv:d.lv, C:d.C, mobs:d.mobs}; B.f = mobF(d.st.r); B.cnt = Math.round(120*B.f); B.spawned = 0; setPortals();
+    const e = mkMob(d.boss[0], d.boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20*B.f); B.ents.push(e);
     band('토벌 ' + t + '단계: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(d.boss[1]), 2.2); snd('roar'); }
   else { const {w} = dunBase(); newField('mine'); B.timer = MINE_T; B.gl = {}; B.d = {lv:w.lv, C:w.C}; B.mineDmg = 0;
     for (let j = 0; j < 6; j++) B.ents.push({id:eid++, side:1, kind:'ore', x:W/2 + (j % 3 - 1)*130, y:TW.y - 120 - Math.floor(j/3)*110, hp:1e15, mhp:1e15, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set(), spd:0}, bf:{}, dead:false, hitT:0, t:0, k:j % 3 === 1 ? 'ore1' : 'ore0'});
@@ -422,7 +427,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
     const P = B.ents.filter(e => e.kind === 'unit'); if (B.mode !== 'mine' && P.length && P.every(e => e.dead)){ if (B.mode === 'stage'){ B.phase = 'fail'; B.pT = 2.2; B.gl = {}; band('전멸', '이 스테이지를 웨이브 1부터 다시 합니다', 2.2); snd('roar'); } else dunFail('전멸'); return; }
     if (B.mode === 'stage' && B.spawned >= B.cnt && !B.bossDue && !alive(1).length){ const st = cur(); dq('wave', 1); S.regV[st.r] = (S.regV[st.r] || 0) + 1;
       if (S.wave < st.waves.length - 1 || st.endless){ if (S.wave < st.waves.length - 1) S.wave++; else { S.wave = 0; S.loop++; } startWave(); }
-      else { B.phase = 'clear'; B.pT = 2.4; band('스테이지 클리어', '다음 스테이지로 이동합니다', 2.4); snd('win'); if (st.gi >= S.top) S.top = st.gi + 1; } save(); } }
+      else { B.phase = 'clear'; B.pT = 2.4; band('스테이지 클리어', '다음 스테이지로 이동합니다', 2.4); snd('win'); if (st.gi >= S.top) S.top = st.gi + 1; const pm = partyMax(); if (pm > (S.pmax || PARTY_START)){ S.pmax = pm; const off = S.units.find(u => !u.on); if (off){ off.on = true; syncParty(); } toast('지역 해방! 출전 칸 ' + pm + '칸'); } } save(); } }
   else if (B.phase === 'fail' || B.phase === 'clear' || B.phase === 'dend'){ B.pT -= dt; if (B.pT <= 0){
     if (B.phase === 'fail'){ S.wave = 0; B.ents = B.ents.filter(e => e.kind === 'unit'); B.proj = []; B.zones = []; B.ents.forEach(e => reviveEnt(e, TW.x + rnd(-40, 40), TW.y - 40)); startWave(); }
     else if (B.phase === 'clear'){ const st = cur(); S.units.forEach(u => u.an.k = 0); startStage(Math.min(STAGES.length - 1, st.gi + 1)); save(); }
@@ -509,7 +514,7 @@ function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent =
   else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 ' + B.raidT + '단계'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? fmt(B.mineDmg || 0) : alive(1).length + ''; }
   const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; const tm = Math.max(0, B.timer); dt.textContent = Math.floor(tm/60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); } else dt.style.display = 'none';
   $('ethV').textContent = fmtc(S.eth) + ' / ' + fmtc(ethMax()); $('ethBar').style.width = S.eth/ethMax()*100 + '%';
-  const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX + (S.curPre ? ' · 작전 ' + PRE_N[S.curPre] : '');
+  const P = party(); $('pCnt').textContent = P.length + '/' + partyMax() + (S.curPre ? ' · 작전 ' + PRE_N[S.curPre] : '');
   const pl = $('plist'), key = P.map(u => u.id + ':' + u.cls).join(); if (pl.dataset.k !== key){ pl.dataset.k = key; pl.innerHTML = P.map(u => '<div class="pr" data-u="' + u.id + '"><div class="pp"><img src="' + PORT[u.cls] + '" alt=""><div class="sk"></div><small></small></div><div class="hp"><span></span><u><i></i></u></div></div>').join(''); }
   for (const r of pl.children){ const u = S.units.find(x => x.id === +r.dataset.u), e = B.ents.find(x => x.u === u); if (!u || !e) continue; r.classList.toggle('dead', e.dead); r.querySelector('img').style.opacity = e.dead ? .25 : 1; r.querySelector('.sk').innerHTML = e.dead ? ic(15) : '';
     r.querySelector('small').textContent = e.dead ? Math.ceil(e.rt) + '초' : 'Lv' + u.lv; r.querySelector('.hp span').textContent = '♥ ' + fmt(e.hp) + '/' + fmt(e.mhp); r.querySelector('.hp i').style.width = e.hp/e.mhp*100 + '%'; }
@@ -541,8 +546,9 @@ function pUnit(){ let h = '<div class="mulbar">' + [100, 10, 1].map(m => '<butto
       '<button class="bLv" data-lv="' + u.id + '" onclick="lvUp(' + u.id + ')"' + (b.ok ? '' : ' disabled') + '><b>' + ico14() + '-' + fmt(b.c) + '</b><small>레벨업 +' + b.n + '</small></button></div>' +
       '<div class="sub"><span>공격 ' + fmt(s.at) + '</span><span class="bar"><i style="width:100%"></i><span>♥ ' + fmt(s.hp) + '</span></span><span class="bar xp"><i style="width:' + Math.min(100, u.exp/need*100) + '%"></i><span>Exp. ' + fmt(u.exp) + '/' + fmt(need) + '</span></span></div></div>' +
       '<div class="ord"><button onclick="ord(' + i + ',-1)" aria-label="위로">▲</button><button onclick="ord(' + i + ',1)" aria-label="아래로">▼</button></div></div>'; });
-  return h + '<button class="addu" onclick="hireOpen()">' + dcs('deck0', 32) + '새로운 유닛 추가 <span style="color:#888;font-size:13px">' + S.units.length + '/' + UNIT_MAX + '</span></button>'; }
-window.tog = id => { const u = S.units.find(x => x.id === id); if (!u.on && party().length >= PARTY_MAX) return toast('출전은 ' + PARTY_MAX + '명까지입니다'); u.on = !u.on; snd('click'); syncParty(); save(); draw(); };
+  return h + '<button class="addu" onclick="hireOpen()">' + dcs('deck0', 32) + '새로운 유닛 추가 <span style="color:#888;font-size:13px">' + S.units.length + '/' + unitMax() + '</span></button>' + (unitMax() < UNIT_MAX ? '<button class="addu" onclick="bedUp()">' + dcs('deck0', 32) + '보유 칸 +1 <span style="color:#888;font-size:13px">' + cico('crystal') + fmtc(bedCost()) + ' · 최대 ' + UNIT_MAX + '칸</span></button>' : ''); }
+window.bedUp = () => { if (unitMax() >= UNIT_MAX) return; if (S.crystal < bedCost()) return toast('크리스탈이 모자랍니다'); S.crystal -= bedCost(); S.bed++; snd('up'); save(); draw(); toast('보유 칸 ' + unitMax() + '칸'); };
+window.tog = id => { const u = S.units.find(x => x.id === id); if (!u.on && party().length >= partyMax()) return toast('지금 출전 칸은 ' + partyMax() + '칸입니다' + (partyMax() < PARTY_MAX ? ' (지역을 해방하면 1칸씩 늘어남)' : '')); u.on = !u.on; snd('click'); syncParty(); save(); draw(); };
 window.ord = (i, d) => { const j = i + d; if (j < 0 || j >= S.units.length) return; [S.units[i], S.units[j]] = [S.units[j], S.units[i]]; save(); draw(); };
 window.det = id => { DU = id; PN = 'det'; snd('click'); draw(); };
 window.detMove = d => { const i = S.units.findIndex(x => x.id === DU); DU = S.units[(i + d + S.units.length) % S.units.length].id; draw(); };
@@ -591,9 +597,9 @@ window.cardUp = () => { const k = CC.i, c = S.cards[k], cost = CARD_UP[CC.g]; if
 window.chCls = id => { const u = S.units.find(x => x.id === id), k = CC.i, cost = CLS[k].hire; if (!hasCard(k, CC.g)) return toast(CLS[k].n + ' ' + GRADE_N[CC.g] + ' 카드가 없습니다'); if (k === u.cls && CC.g <= u.grade) return toast('같은 클래스는 더 높은 등급 카드로만 바꿀 수 있습니다'); if (S.orb < cost) return toast('오브가 부족합니다');
   pop('<h3>클래스 변경</h3><p style="text-align:center">' + u.name + ': ' + CLS[u.cls].n + ' ' + GRADE_N[u.grade] + ' → <b style="color:' + GRADE_C[CC.g] + '">' + CLS[k].n + ' ' + GRADE_N[CC.g] + '</b><br><span class="gray">레벨·성장 보너스·배운 스킬은 남습니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="chClsGo(' + id + ')"><b>' + cico('orb') + '-' + fmtc(cost) + '</b></button></div>'); };
 window.chClsGo = id => { const u = S.units.find(x => x.id === id), k = CC.i; S.orb -= CLS[k].hire; if (!(CLS[k].free && CC.g === 0)) S.cards[k][CC.g]--; u.cls = k; u.grade = CC.g; u.clv[k] = u.clv[k] || 1; if (u.eq[0] && baseOf(itemOf(u.eq[0])).wf !== CLS[k].wf) u.eq[0] = 0; snd('win'); shut(); syncParty(); save(); toast(u.name + ' → ' + CLS[k].n); DT = 'sk'; draw(); };
-window.hireOpen = () => { const k = CC.i; pop('<h3>새로운 유닛 추가</h3>' + carou() + cardRow() + '<div class="row"><button class="btn" onclick="cardUp()">카드 승급</button><button class="btn red" onclick="hire()"><b>' + cico('orb') + '-' + fmtc(CLS[k].hire) + '</b><small style="display:block;font-size:11px;font-style:normal">고용하기</small></button></div><p class="gray" style="margin-top:8px">카드 1장과 오브로 그 클래스 유닛을 고용합니다. 검병·궁수 C등급은 카드 없이 됩니다. 최대 ' + UNIT_MAX + '명.</p><div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
-window.hire = () => { const k = CC.i, cost = CLS[k].hire; if (S.units.length >= UNIT_MAX) return toast('최대 ' + UNIT_MAX + '명입니다'); if (!hasCard(k, CC.g)) return toast(CLS[k].n + ' ' + GRADE_N[CC.g] + ' 카드가 없습니다'); if (S.orb < cost) return toast('오브가 부족합니다');
-  S.orb -= cost; if (!(CLS[k].free && CC.g === 0)) S.cards[k][CC.g]--; const u = newUnit(k, CC.g); u.clv[k] = 1; u.on = party().length < PARTY_MAX; S.units.push(u); syncParty(); snd('win'); save(); shut(); toast(CLS[k].n + ' ' + u.name + ' 합류' + (u.on ? ' · 바로 출전' : '')); if (PN) draw(); };
+window.hireOpen = () => { const k = CC.i; pop('<h3>새로운 유닛 추가</h3>' + carou() + cardRow() + '<div class="row"><button class="btn" onclick="cardUp()">카드 승급</button><button class="btn red" onclick="hire()"><b>' + cico('orb') + '-' + fmtc(CLS[k].hire) + '</b><small style="display:block;font-size:11px;font-style:normal">고용하기</small></button></div><p class="gray" style="margin-top:8px">카드 1장과 오브로 그 클래스 유닛을 고용합니다. 검병·궁수 C등급은 카드 없이 됩니다. 보유 ' + S.units.length + '/' + unitMax() + '칸.</p><div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
+window.hire = () => { const k = CC.i, cost = CLS[k].hire; if (S.units.length >= unitMax()) return toast('보유 칸이 가득 찼습니다 (' + unitMax() + '칸)'); if (!hasCard(k, CC.g)) return toast(CLS[k].n + ' ' + GRADE_N[CC.g] + ' 카드가 없습니다'); if (S.orb < cost) return toast('오브가 부족합니다');
+  S.orb -= cost; if (!(CLS[k].free && CC.g === 0)) S.cards[k][CC.g]--; const u = newUnit(k, CC.g); u.clv[k] = 1; u.on = party().length < partyMax(); S.units.push(u); syncParty(); snd('win'); save(); shut(); toast(CLS[k].n + ' ' + u.name + ' 합류' + (u.on ? ' · 바로 출전' : '')); if (PN) draw(); };
 // 스킬 배우기·각인 (7.1절)
 window.skPop = (id, uid) => { const u = S.units.find(x => x.id === uid), k = SK[id], got = u.sk[id], own = CLS_SK(u.cls).includes(id), ok = own && (u.clv[u.cls] || 1) >= k.req;
   pop('<h3>' + k.n + '</h3><p>' + k.d + '<br><span class="gray">' + k.grp + ' · 용량 ' + k.cap + ' · 에테르 ' + k.eth + ' · 쿨타임 값 ' + fmtc(k.cd) + (k.gl ? ' (보유 1명 ' + cdSec(k) + '초)' : ' (속도 ' + ustats(u).spd + '에서 ' + cdSec(k, ustats(u).spd) + '초)') + ' · ' + CLS[k.c].n + ' 클래스 레벨 ' + k.req + (k.ex ? ' · ' + k.ex.map(x => CLS[x].n).join('·') + ' 전용' : '') + '</span></p><p class="gray" style="margin-top:24px">오브로 배우면 바로 쓸 수 있지만 환생하면 사라집니다.<br>크리스탈로 배우면 유닛에 각인되어 환생해도, 클래스를 바꿔도 계속 씁니다.</p>' +
