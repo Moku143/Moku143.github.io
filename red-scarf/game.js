@@ -16,12 +16,12 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, raidTier:0, presets:{}, autoPre:true, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, raidTier:0, presets:{}, autoPre:true, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
-S = load() || fresh(); if (!S.porter) S.porter = 1; if (!S.presets){ S.presets = {}; S.autoPre = true; S.curPre = ''; } if (S.raidTier === undefined) S.raidTier = 0;
+S = load() || fresh(); if (!S.presets){ S.presets = {}; S.autoPre = true; S.curPre = ''; } if (S.raidTier === undefined) S.raidTier = 0;
 const ethMax = () => 100*S.nq.q1 + 400, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
 function dq(id, n){ if (S.dq.day !== day()) dqRoll(); if (S.dq.ids.includes(id)) S.dq.p[id] = (S.dq.p[id] || 0) + n; }
@@ -91,7 +91,7 @@ function refreshEnt(e){ if (!e.u || e.kind !== 'unit') return; const s = ustats(
 function mkMob(k, lv, x, y, o){ const m = MOB(k), hp = Math.round(m.hp + 4.25*lv); return Object.assign({id:eid++, side:1, kind:'mob', m, k, lv, x, y, hp, mhp:hp, S:{at:m.at > 0 ? m.at + .475*lv : 0, df:m.df.map(d => d > 0 ? Math.floor(d + .045*lv) : 0), cr:m.cr, spd:m.spd, ratio:m.ratio, t:m.t, rg:m.rg*RU, role:m.rg >= 2 ? 'r' : 'm', pas:new Set(m.pas)}, st:'walk', t:Math.random()*5, aT:rnd(.4, 1.2), tg:null, dead:false, fade:1, bf:{}, gg:{}, lastAct:-9, hitT:0, flip:Math.random() < .5, born:0}, o || {}); }
 function syncParty(){ if (!B) return; const P = party(); B.ents = B.ents.filter(e => e.kind !== 'unit' || P.includes(e.u)); P.forEach((u, i) => { const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (!e) B.ents.push(mkUnitEnt(u, i)); else refreshEnt(e); }); }
 function band(a, b, t){ $('bandT').textContent = a; $('bandS').textContent = b || ''; $('band').style.display = 'flex'; bandT = t || 1.6; }
-function newField(mode){ const old = B && B.mode === 'stage' && mode === 'stage' ? B.ents.filter(e => e.kind === 'unit') : [];  /* 던전에 들어가고 나올 때는 모두 다시 일어남 */ B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], porter:B && B.porter ? B.porter : {x:W/2, y:FH - 60, t:0, tg:null, flip:false}, tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
+function newField(mode){ const old = B && B.mode === 'stage' && mode === 'stage' ? B.ents.filter(e => e.kind === 'unit') : [];  /* 던전에 들어가고 나올 때는 모두 다시 일어남 */ B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
   party().forEach((u, i) => { const e = mkUnitEnt(u, i), o = old.find(x => x.u === u); if (o && o.dead){ e.dead = true; e.hp = 0; e.rt = o.rt; e.st = 'die'; e.t = 9; } B.ents.push(e); }); fx = []; }
 function startStage(gi, keep){ S.stage = gi; if (!keep) S.wave = 0; newField('stage'); S.eth = Math.min(S.eth, ethMax()); startWave(); }
 function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S.loop : 0; return {lv:w.lv + 1200*lp, cnt:w.cnt, C:w.C + 1100*lp, mobs:w.mobs}; }
@@ -183,20 +183,6 @@ function pickChest(c){ const r = openChest(c); num(c.x, c.y - 24, r || '아이�
 function collectAt(x, y){ let n = 0; B.coins = B.coins.filter(c => { if (Math.hypot(c.x - x, c.y - y) < PICK_R){ pickCoin(c); n++; return false; } return true; });
   B.chests = B.chests.filter(c => { if (Math.hypot(c.x - x, c.y - y - 10) < PICK_R){ pickChest(c); n++; return false; } return true; }); return n; }
 // 짐꾼: 가장 가까운 동전·상자로 걸어가서 줍는다. 속도 = 50 × (1 + 0.15 × (레벨 − 1)) px/초 (우리가 정함)
-const porterSpd = () => 50*(1 + .15*(S.porter - 1)), porterCost = () => Math.round(2000*Math.pow(1.8, S.porter - 1)), PORTER_MAX = 20;
-function porterStep(dt){ const p = B.porter, L = B.coins;  /* 짐꾼은 골드만 줍는다 (상자는 손으로 누르거나 '상자 열기' 스킬) */ p.t += dt; if (!L.length){ p.tg = null; const hx = W/2 + Math.sin(B.t*.3)*60, hy = TW.y - 20, d = Math.hypot(hx - p.x, hy - p.y); if (d > 4){ const v = porterSpd()*.5*dt; p.x += (hx - p.x)/d*v; p.y += (hy - p.y)/d*v; p.flip = hx < p.x; p.walk = 1; } else p.walk = 0; return; }
-  if (!p.tg || !L.includes(p.tg)) p.tg = nearest(p, L); const t = p.tg, d = Math.hypot(t.x - p.x, t.y - p.y); p.flip = t.x < p.x; p.walk = 1;
-  if (d < 8){ if (B.coins.includes(t)){ B.coins = B.coins.filter(c => c !== t); pickCoin(t); } else { B.chests = B.chests.filter(c => c !== t); pickChest(t); } p.tg = null; return; }
-  const v = Math.min(d, porterSpd()*dt); p.x += (t.x - p.x)/d*v; p.y += (t.y - p.y)/d*v; }
-function drawPorter(p){ const X = Math.round(p.x), Y = Math.round(p.y), b = p.walk ? Math.abs(Math.sin(p.t*10))*2 : 0, s = p.flip ? -1 : 1;
-  g.fillStyle = '#0008'; g.beginPath(); g.ellipse(X, Y, 13, 4, 0, 0, 7); g.fill(); g.save(); g.translate(X, Y - b); g.scale(s*1.5, 1.5);
-  const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  R('#3a2a1c', -4, -6, 3, 6); R('#3a2a1c', 1, -6, 3, 6);                    // 다리
-  R('#6a4a2a', -5, -16, 10, 11); R('#8a6a3a', -4, -15, 8, 4);               // 몸
-  R('#c8a878', -14, -24, 10, 14); R('#a88858', -14, -14, 10, 4); R('#5a3a1a', -10, -25, 2, 2);   // 짐 자루
-  R('#e8c8a0', -3, -22, 7, 6); R('#2a1a10', 1, -20, 1, 1);                  // 머리
-  R('#c8203a', -4, -17, 9, 2); R('#c8203a', -6, -17, 3, 5);                 // 붉은 목도리
-  g.restore(); }
 function dropChest(x, y, V, boss){ if (B.chests.length >= FIELD_CHEST_MAX || B.chests.length + S.inv.length >= BAG_MAX) return; B.chests.push({x, y, t:0, V, boss}); }
 // 떨어지는 아이템 (12.3절): 스테이지의 무기 3계열 + 투구 + 갑옷 + 장신구(일반 1/11, 보스 1/2로만 인정), 번호는 1~min(클리어 스테이지 수, 개수)
 function makeItem(V, boss, any){ const st = STAGES[S.stage], L = (any ? Object.keys(WF) : st.fam).map(f => 'w:' + f).concat(['ha', 'hb', 'ac']); let ty;
@@ -427,7 +413,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   for (const p of B.proj){ p.t += dt; if (p.kind === 'none'){ if (p.t >= p.d){ p.dead = true; p.fn(); } continue; } const k = Math.min(1, p.t/p.d), tx = p.tg.x, ty = p.tg.y - 18; p.x = p.sx + (tx - p.sx)*k; p.y = p.sy + (ty - p.sy)*k - Math.sin(k*Math.PI)*(p.kind === 'arrow' ? 18 : 8); p.a = Math.atan2(ty - p.sy, tx - p.sx); if (k >= 1){ p.dead = true; if (!p.tg.dead || p.kind === 'big') p.fn(); fx.push({k:'hit', x:tx, y:ty, t:0, c:p.kind === 'magic' || p.kind === 'big' ? '#c890ff' : p.kind === 'holy' ? '#fff3a0' : '#ffe9c0'}); } }
   B.proj = B.proj.filter(p => !p.dead); for (const e of B.ents) if (e.kind === 'mob' && e.dead){ e.fade -= dt*2.5; if (e.fade <= 0) e.gone = true; } else if (e.kind === 'summon' && e.dead) e.gone = true; B.ents = B.ents.filter(e => !e.gone);
   for (const f of fx){ f.t += dt; if (f.k === 'coin'){ f.vy += 260*dt; f.x += f.vx*dt; f.y += f.vy*dt; } } fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .55 : f.k === 'ring' ? .45 : f.k === 'spr' ? f.d : f.k === 'orbit' ? 4 : f.k === 'beam' ? .35 : .25));
-  for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt; porterStep(dt);
+  for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt;
   for (const e of B.ents) if (e.kind === 'unit'){ e.dps = e.dps.filter(x => B.t - x[0] < 5); const v = e.dps.reduce((a, x) => a + x[1], 0)/5; e.u.an.cur = v; if (v > e.u.an.best) e.u.an.best = v; }
   if (S.eth > ethMax()) S.eth = ethMax();
   // 판정
@@ -499,7 +485,6 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = f
   for (const v of B.vapors){ g.globalAlpha = Math.min(1, (60 - v.t)/5)*.7; g.fillStyle = '#ff8ad8'; g.beginPath(); g.arc(v.x + Math.sin(B.t*3 + v.x)*3, v.y - 10 - Math.sin(B.t*2 + v.y)*4, 3 + Math.min(4, v.v/6), 0, 7); g.fill(); g.globalAlpha = 1; }
   for (const c of B.coins){ const sz = c.big ? 30 : c.v > 2000 ? 24 : 18; tile('goldpile', c.x - sz/2, c.y - sz + 4, sz); }
   for (const c of B.chests) tile('chest', c.x - 14, c.y - 26 + Math.sin(c.t*3)*1.5, 28);
-  drawPorter(B.porter);
   const E = B.ents.slice().sort((a, b) => (b.dead - a.dead) || a.y - b.y); for (const e of E) drawEnt(e);
   for (const p of B.proj){ if (p.kind === 'none') continue; if (p.kind === 'arrow'){ g.strokeStyle = '#f4e6c8'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - Math.cos(p.a)*9, p.y - Math.sin(p.a)*9); g.lineTo(p.x, p.y); g.stroke(); }
     else { const c = p.kind === 'holy' ? '#fff3a0' : p.kind === 'big' ? '#ff9a6a' : '#c890ff', r = p.kind === 'big' ? 6 : 4; g.globalCompositeOperation = 'lighter'; g.fillStyle = c; g.globalAlpha = .35; g.beginPath(); g.arc(p.x, p.y, r*2, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } }
@@ -665,7 +650,6 @@ window.claimAll = () => { let n = 0; for (const q of NQ) while (nqOK(q) && n < 6
 function pShop(){ let h = '<div class="shopbox">' + BOXT.map((b, i) => '<div class="box">' + dcs(b.ic, 72) + '<b>' + b.n + '</b><p>' + (i === 0 ? '보관 ' + S.dbox.n + '/99개<br>매일 1개' + (S.ticket ? '(+1)' : '') : '크리스탈 ' + b.cost) + '<br>카드 · 아이템 · 재화 6칸</p>' +
     [1, 10].map(n => '<button class="btn' + (canBox(i, n) ? ' red' : '') + '" style="margin-top:2px" onclick="openBox(' + i + ',' + n + ')"' + (canBox(i, n) ? '' : ' disabled') + '><b>' + (i === 0 ? '상자 ' + n + '개' : cico('crystal') + '-' + fmtc(b.cost*n)) + '</b>' + n + '개 열기</button>').join('') + '</div>').join('') + '</div>';
   h += '<div class="qsec">오브 → 골드 환전</div><div class="pack">' + [[1000, 20000], [100000, 2250000], [10000000, 245000000]].map((p, i) => '<div style="opacity:1;cursor:pointer" onclick="exch(' + i + ')">' + ic(14, 1) + '골드 +' + fmt(p[1]) + '<small>오브 ' + fmt(p[0]) + '</small></div>').join('') + '</div>';
-  h += '<div class="qsec">짐꾼</div><div class="note">바닥의 골드를 주워 옵니다. 상자는 손으로 누르거나 정찰병의 상자 열기 스킬로 엽니다. 지금 Lv.' + S.porter + ' · 초당 ' + Math.round(porterSpd()) + 'px' + (S.porter >= PORTER_MAX ? ' (최고)' : '') + '<br>' + (S.porter < PORTER_MAX ? '<button class="btn' + (S.gold >= porterCost() ? ' red' : '') + '" onclick="porterUp()"' + (S.gold >= porterCost() ? '' : ' disabled') + '><b>' + cico('gold') + '-' + fmt(porterCost()) + '</b> 속도 +15%</button>' : '') + '</div>';
   h += '<div class="qsec">포춘 티켓 (결제 상품 자리)</div><div class="note">줍는 골드·오브·크리스탈 2배, 경험치 2배, 2배속, 매일 상자 2개. (안내문의 아이템 드랍 2배는 원작 코드에 없어 넣지 않음) 시험판이라 결제 없이 켜고 끌 수 있습니다.<br><button class="btn' + (S.ticket ? ' blue' : '') + '" onclick="S.ticket=!S.ticket;save();draw()">티켓 ' + (S.ticket ? '켜짐' : '꺼짐') + '</button> <button class="btn" onclick="S.crystal+=1000;save();draw()">시험용 크리스탈 +1000</button> <button class="btn" onclick="S.dun.raid.n=DUN_MAX;S.dun.mine.n=DUN_MAX;save();draw();toast(\'던전 입장 횟수 채움\')">시험용 던전 입장 채우기</button></div>';
   return h; }
 const canBox = (i, n) => i === 0 ? S.dbox.n >= n : S.crystal >= BOXT[i].cost*n;
@@ -701,7 +685,6 @@ $('bExit').onclick = () => { if (B && B.mode !== 'stage') return pop('<h3>던전
   h += '<div class="qsec">던전 (8시간마다 1회 충전, 최대 ' + DUN_MAX + '회)</div>' + (S.top < DUN_OPEN ? '<p class="gray">지역 1을 깨면 열립니다.</p>' : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px">' + ['raid', 'mine'].map(k => '<button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="dunTap(\'' + k + '\')"><b>' + DNAME[k] + ' 던전' + (k === 'raid' ? ' · ' + S.raidTier + '단계' : '') + '</b>입장 ' + S.dun[k].n + '/' + DUN_MAX + (S.dun[k].n < DUN_MAX ? ' · ' + hms(dunLeft(k)) : '') + '</button>').join('') + '</div>');
   pop(h + '<div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
 window.goStage = gi => { shut(); S.loop = 0; startStage(gi); save(); };
-window.porterUp = () => { if (S.porter >= PORTER_MAX || S.gold < porterCost()) return; S.gold -= porterCost(); S.porter++; snd('up'); save(); draw(); };
 function dunInfo(k){ return '60초 동안 광맥 6개를 때립니다. 넣은 피해만큼 보상을 받습니다.<br>오브 = 피해 ÷ ' + MINE_ORB + ' · 골드 = 피해 ÷ ' + MINE_GOLD + ' · 크리스탈 = ' + MINE_CRY + ' × log10(피해)'; }
 const raidLine = t => { const d = raidTier(t), C = d.C; return MOB(d.boss[0]).n + ' 정예 Lv.' + fmtc(d.boss[1]) + ' · 골드 약 ' + fmt(5*120*C*1.1 + 120*d.mobs.reduce((a, k) => a + MOB(k).ratio, 0)/d.mobs.length*C*1.05) + ' · 오브 약 ' + fmtc(Math.round(66*C)) + ' · 크리스탈 50~400 · 상자 3'; };
 window.dunTap = k => { dunTick(); const n = S.dun[k].n, left = '남은 입장 ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · 다음 충전 ' + hms(dunLeft(k)) : '') + ' · 8시간마다 1회 충전';
