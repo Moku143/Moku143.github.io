@@ -16,12 +16,12 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, tix:{raid:0, mine:0}, dlv:{87:0, 88:0, 89:0, 90:0, 93:0}, dlast:0, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, tix:{raid:0, mine:0}, dlv:{87:0, 88:0, 89:0, 90:0, 93:0}, dlast:0, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
-S = load() || fresh();
+S = load() || fresh(); if (!S.porter) S.porter = 1;
 const ethMax = () => 100*S.nq.q1 + 400, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
 function dq(id, n){ if (S.dq.day !== day()) dqRoll(); if (S.dq.ids.includes(id)) S.dq.p[id] = (S.dq.p[id] || 0) + n; }
@@ -91,7 +91,7 @@ function refreshEnt(e){ if (!e.u || e.kind !== 'unit') return; const s = ustats(
 function mkMob(k, lv, x, y, o){ const m = MOB(k), hp = Math.round(m.hp + 4.25*lv); return Object.assign({id:eid++, side:1, kind:'mob', m, k, lv, x, y, hp, mhp:hp, S:{at:m.at > 0 ? m.at + .475*lv : 0, df:m.df.map(d => d > 0 ? Math.floor(d + .045*lv) : 0), cr:m.cr, spd:m.spd, ratio:m.ratio, t:m.t, rg:m.rg*RU, role:m.rg >= 2 ? 'r' : 'm', pas:new Set(m.pas)}, st:'walk', t:Math.random()*5, aT:rnd(.4, 1.2), tg:null, dead:false, fade:1, bf:{}, gg:{}, lastAct:-9, hitT:0, flip:Math.random() < .5, born:0}, o || {}); }
 function syncParty(){ if (!B) return; const P = party(); B.ents = B.ents.filter(e => e.kind !== 'unit' || P.includes(e.u)); P.forEach((u, i) => { const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (!e) B.ents.push(mkUnitEnt(u, i)); else refreshEnt(e); }); }
 function band(a, b, t){ $('bandT').textContent = a; $('bandS').textContent = b || ''; $('band').style.display = 'flex'; bandT = t || 1.6; }
-function newField(mode){ const old = B ? B.ents.filter(e => e.kind === 'unit') : []; B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
+function newField(mode){ const old = B ? B.ents.filter(e => e.kind === 'unit') : []; B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], porter:B && B.porter ? B.porter : {x:W/2, y:FH - 60, t:0, tg:null, flip:false}, tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
   party().forEach((u, i) => { const e = mkUnitEnt(u, i), o = old.find(x => x.u === u); if (o && o.dead){ e.dead = true; e.hp = 0; e.rt = o.rt; e.st = 'die'; e.t = 9; } B.ents.push(e); }); fx = []; }
 function startStage(gi, keep){ S.stage = gi; if (!keep) S.wave = 0; newField('stage'); S.eth = Math.min(S.eth, ethMax()); startWave(); }
 function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S.loop : 0; return {lv:w.lv + 1200*lp, cnt:w.cnt, C:w.C + 1100*lp, mobs:w.mobs}; }
@@ -160,7 +160,7 @@ function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charme
   if (m.native) B.killed++; S.kills++; S.nc.q1++; dq('kill', 1); if (m.m.und) dq('undead', 1); snd('die');
   B.corpses.push({x:m.x, y:m.y, t:0, k:m.k, lv:m.lv}); if (B.corpses.length > 60) B.corpses.shift();
   const C = B.d ? B.d.C : 0, killer = killerOf(src), gm = killer && killer.S.pas.has('p_gold') ? 1.5 : 1;
-  const g = Math.round(m.S.ratio*C*rnd(.6, 1.5)*gm*tk()); if (g > 0){ S.gold += g; dq('goldget', g); num(m.x, m.y - 18, '+' + fmt(g), '#ffd24a'); for (let i = 0; i < 2; i++) fx.push({k:'coin', x:m.x, y:m.y - 6, vx:rnd(-40, 40), vy:rnd(-90, -50), t:0}); }
+  const g = Math.round(m.S.ratio*C*rnd(.6, 1.5)*gm*tk()); if (g > 0) dropCoin(m.x, m.y, g);
   // 에테르: 비율 × 0.45~1.25, 첫 굴림이 1 미만이면 1, 아니면 새로 굴린 값. 공용 에테르엔 버림, 같은 때 3배(버림) 증기
   const e1 = m.S.ratio*rnd(.45, 1.25), et = e1 < 1 ? 1 : m.S.ratio*rnd(.45, 1.25), ei = Math.floor(et); if (ei > 0){ S.eth += ei; dq('ethget', ei); if (killer) killer.u.an.eth += ei; }
   if (B.vapors.length < 30 && Math.floor(3*et) > 0) B.vapors.push({x:m.x, y:m.y, v:Math.floor(3*et), t:0});
@@ -169,11 +169,34 @@ function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charme
   const A = B.ents.filter(x => x.kind === 'unit' && !x.dead && x.side === 0), base = m.m.exp + m.S.ratio*m.lv/8, share = Math.max(1, base/10/Math.max(1, A.length)); A.forEach(x => gainExp(x.u, share));
   if (m.S.pas.has('p_explode')) for (const x of B.ents) if (!x.dead && x.side !== 1 && x.kind !== 'ore' && dist(x, m) < PX(90)) hit(m, x, m.S.at, {basic:1});
   const V = (S.regV[cur().r] || 0);
-  if (isBoss(m)){ const n = m.m.giant ? 8 : 1; for (let i = 0; i < n; i++){ const gg = Math.round(120*C*rnd(.7, 1.5)*tk()), oo = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); S.gold += gg; S.orb += oo; dq('orbget', oo); num(m.x + rnd(-30, 30), m.y - 60 - i*10, '오브 +' + fmt(oo), '#ff9a4a', 1); }
+  if (isBoss(m)){ const n = m.m.giant ? 8 : 1; for (let i = 0; i < n; i++){ const gg = Math.round(120*C*rnd(.7, 1.5)*tk()), oo = Math.max(4, Math.round(12*C*rnd(.7, 1.5)))*tk(); dropCoin(m.x + rnd(-30, 30), m.y + rnd(-10, 20), gg, 1); S.orb += oo; dq('orbget', oo); num(m.x + rnd(-30, 30), m.y - 60 - i*10, '오브 +' + fmt(oo), '#ff9a4a', 1); }
     let cr = ri(50, 100); for (let i = 0; i < n; i++) if (chance(.5)) cr += ri(50, 100); cr *= tk(); S.crystal += cr; num(m.x, m.y - 80, '크리스탈 +' + cr, '#7fd0ff', 1);
     for (let i = 0; i < n; i++) dropChest(m.x + rnd(-30, 30), m.y + rnd(-10, 10), V + 1000, 1); snd('win'); }
   else if (Math.floor(Math.random()*1001) < (killer && killer.S.pas.has('p_chest') ? 20 : 10)) dropChest(m.x, m.y, V, 0);   // 1001분의 10 (P32면 20)
   if ((B.mode === 'raidT' || B.mode === 'raidQ') && !B.ents.some(x => x.m && x.m.giant && !x.dead)) dungeonWin(); }
+// ── 바닥 전리품 (우리 방식): 골드는 동전 더미로 떨어지고, 누르거나 문질러서 줍거나 짐꾼이 줍는다
+const COIN_MAX = 60, PICK_R = 30;
+function dropCoin(x, y, v, big){ const near = B.coins.find(c => Math.hypot(c.x - x, c.y - y) < 22); if (near && !big){ near.v += v; return; }
+  if (B.coins.length >= COIN_MAX){ nearest({x, y}, B.coins).v += v; return; } B.coins.push({x:x + rnd(-6, 6), y:y + rnd(-4, 4), v, t:0, big}); }
+function pickCoin(c){ S.gold += c.v; dq('goldget', c.v); num(c.x, c.y - 16, '+' + fmt(c.v), '#ffd24a'); for (let i = 0; i < 2; i++) fx.push({k:'coin', x:c.x, y:c.y - 6, vx:rnd(-40, 40), vy:rnd(-90, -50), t:0}); snd('coin'); }
+function pickChest(c){ const r = openChest(c); num(c.x, c.y - 24, r || '아이템 획득', '#ffd86a', 1); snd('coin'); }
+function collectAt(x, y){ let n = 0; B.coins = B.coins.filter(c => { if (Math.hypot(c.x - x, c.y - y) < PICK_R){ pickCoin(c); n++; return false; } return true; });
+  B.chests = B.chests.filter(c => { if (Math.hypot(c.x - x, c.y - y - 10) < PICK_R){ pickChest(c); n++; return false; } return true; }); return n; }
+// 짐꾼: 가장 가까운 동전·상자로 걸어가서 줍는다. 속도 = 50 × (1 + 0.15 × (레벨 − 1)) px/초 (우리가 정함)
+const porterSpd = () => 50*(1 + .15*(S.porter - 1)), porterCost = () => Math.round(2000*Math.pow(1.8, S.porter - 1)), PORTER_MAX = 20;
+function porterStep(dt){ const p = B.porter, L = B.coins.concat(B.chests); p.t += dt; if (!L.length){ p.tg = null; const hx = W/2 + Math.sin(B.t*.3)*60, hy = TW.y - 20, d = Math.hypot(hx - p.x, hy - p.y); if (d > 4){ const v = porterSpd()*.5*dt; p.x += (hx - p.x)/d*v; p.y += (hy - p.y)/d*v; p.flip = hx < p.x; p.walk = 1; } else p.walk = 0; return; }
+  if (!p.tg || !L.includes(p.tg)) p.tg = nearest(p, L); const t = p.tg, d = Math.hypot(t.x - p.x, t.y - p.y); p.flip = t.x < p.x; p.walk = 1;
+  if (d < 8){ if (B.coins.includes(t)){ B.coins = B.coins.filter(c => c !== t); pickCoin(t); } else { B.chests = B.chests.filter(c => c !== t); pickChest(t); } p.tg = null; return; }
+  const v = Math.min(d, porterSpd()*dt); p.x += (t.x - p.x)/d*v; p.y += (t.y - p.y)/d*v; }
+function drawPorter(p){ const X = Math.round(p.x), Y = Math.round(p.y), b = p.walk ? Math.abs(Math.sin(p.t*10))*2 : 0, s = p.flip ? -1 : 1;
+  g.fillStyle = '#0008'; g.beginPath(); g.ellipse(X, Y, 13, 4, 0, 0, 7); g.fill(); g.save(); g.translate(X, Y - b); g.scale(s*1.5, 1.5);
+  const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  R('#3a2a1c', -4, -6, 3, 6); R('#3a2a1c', 1, -6, 3, 6);                    // 다리
+  R('#6a4a2a', -5, -16, 10, 11); R('#8a6a3a', -4, -15, 8, 4);               // 몸
+  R('#c8a878', -14, -24, 10, 14); R('#a88858', -14, -14, 10, 4); R('#5a3a1a', -10, -25, 2, 2);   // 짐 자루
+  R('#e8c8a0', -3, -22, 7, 6); R('#2a1a10', 1, -20, 1, 1);                  // 머리
+  R('#c8203a', -4, -17, 9, 2); R('#c8203a', -6, -17, 3, 5);                 // 붉은 목도리
+  g.restore(); }
 function dropChest(x, y, V, boss){ if (B.chests.length >= FIELD_CHEST_MAX || B.chests.length + S.inv.length >= BAG_MAX) return; B.chests.push({x, y, t:0, V, boss}); }
 // 떨어지는 아이템 (12.3절): 스테이지의 무기 3계열 + 투구 + 갑옷 + 장신구(일반 1/11, 보스 1/2로만 인정), 번호는 1~min(클리어 스테이지 수, 개수)
 function makeItem(V, boss, any){ const st = STAGES[S.stage], L = (any ? Object.keys(WF) : st.fam).map(f => 'w:' + f).concat(['ha', 'hb', 'ac']); let ty;
@@ -363,7 +386,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   for (const p of B.proj){ p.t += dt; if (p.kind === 'none'){ if (p.t >= p.d){ p.dead = true; p.fn(); } continue; } const k = Math.min(1, p.t/p.d), tx = p.tg.x, ty = p.tg.y - 18; p.x = p.sx + (tx - p.sx)*k; p.y = p.sy + (ty - p.sy)*k - Math.sin(k*Math.PI)*(p.kind === 'arrow' ? 18 : 8); p.a = Math.atan2(ty - p.sy, tx - p.sx); if (k >= 1){ p.dead = true; if (!p.tg.dead || p.kind === 'big') p.fn(); fx.push({k:'hit', x:tx, y:ty, t:0, c:p.kind === 'magic' || p.kind === 'big' ? '#c890ff' : p.kind === 'holy' ? '#fff3a0' : '#ffe9c0'}); } }
   B.proj = B.proj.filter(p => !p.dead); for (const e of B.ents) if (e.kind === 'mob' && e.dead){ e.fade -= dt*2.5; if (e.fade <= 0) e.gone = true; } else if (e.kind === 'summon' && e.dead) e.gone = true; B.ents = B.ents.filter(e => !e.gone);
   for (const f of fx){ f.t += dt; if (f.k === 'coin'){ f.vy += 260*dt; f.x += f.vx*dt; f.y += f.vy*dt; } } fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .55 : f.k === 'ring' ? .45 : f.k === 'spr' ? f.d : f.k === 'orbit' ? 4 : f.k === 'beam' ? .35 : .25));
-  for (const c of B.chests) c.t += dt; B.tower.hitT -= dt;
+  for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt; porterStep(dt);
   for (const e of B.ents) if (e.kind === 'unit'){ e.dps = e.dps.filter(x => B.t - x[0] < 5); const v = e.dps.reduce((a, x) => a + x[1], 0)/5; e.u.an.cur = v; if (v > e.u.an.best) e.u.an.best = v; }
   if (S.eth > ethMax()) S.eth = ethMax();
   // 판정
@@ -433,7 +456,9 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = f
   for (const z of B.zones){ const c = {fire:'255,110,40', pollute:'140,200,60', poisonc:'120,220,80', heal:'120,240,140', swift:'120,200,255', exp:'255,220,100'}[z.z] || '200,200,200'; g.fillStyle = 'rgba(' + c + ',' + (.18 + .06*Math.sin(B.t*6)) + ')'; g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r*.45, 0, 0, 7); g.fill(); }
   for (const p of B.portals) if (p.a > .02){ const k = 1 + .07*Math.sin(B.t*6 + p.x); g.globalAlpha = p.a*.9; g.fillStyle = '#1c0828'; g.beginPath(); g.ellipse(p.x, p.y, 28*k, 10*k, 0, 0, 7); g.fill(); g.strokeStyle = '#d060ff'; g.lineWidth = 3; g.stroke(); g.globalAlpha = p.a*.55; g.strokeStyle = '#ffc8ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(p.x, p.y, 17*k, 6*k, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
   for (const v of B.vapors){ g.globalAlpha = Math.min(1, (60 - v.t)/5)*.7; g.fillStyle = '#ff8ad8'; g.beginPath(); g.arc(v.x + Math.sin(B.t*3 + v.x)*3, v.y - 10 - Math.sin(B.t*2 + v.y)*4, 3 + Math.min(4, v.v/6), 0, 7); g.fill(); g.globalAlpha = 1; }
+  for (const c of B.coins){ const sz = c.big ? 30 : c.v > 2000 ? 24 : 18; tile('goldpile', c.x - sz/2, c.y - sz + 4, sz); }
   for (const c of B.chests) tile('chest', c.x - 14, c.y - 26 + Math.sin(c.t*3)*1.5, 28);
+  drawPorter(B.porter);
   const E = B.ents.slice().sort((a, b) => (b.dead - a.dead) || a.y - b.y); for (const e of E) drawEnt(e);
   for (const p of B.proj){ if (p.kind === 'none') continue; if (p.kind === 'arrow'){ g.strokeStyle = '#f4e6c8'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - Math.cos(p.a)*9, p.y - Math.sin(p.a)*9); g.lineTo(p.x, p.y); g.stroke(); }
     else { const c = p.kind === 'holy' ? '#fff3a0' : p.kind === 'big' ? '#ff9a6a' : '#c890ff', r = p.kind === 'big' ? 6 : 4; g.globalCompositeOperation = 'lighter'; g.fillStyle = c; g.globalAlpha = .35; g.beginPath(); g.arc(p.x, p.y, r*2, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } }
@@ -447,7 +472,10 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = f
   for (const f of fx) if (f.k === 'num'){ const k = f.t/.8; g.globalAlpha = k < .7 ? 1 : (1 - k)/.3; txt(f.s, f.x, f.y - k*22, (f.big ? 'bold italic 16px' : 'bold 12px') + ' sans-serif', f.c); g.globalAlpha = 1; }
   if (flashT > 0){ g.fillStyle = 'rgba(255,240,220,' + flashT*.6 + ')'; g.fillRect(0, 0, W, FH); } }
 function txt(s, x, y, font, c){ g.font = font; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }
-cv.addEventListener('pointerdown', ev => { if (!B) return; const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left)/r.width*W, y = (ev.clientY - r.top)/r.height*FH; if (B.ship && Math.hypot(x - B.ship.x, y - B.ship.y) < 50) shipTap(); });
+let rubbing = false; const evXY = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left)/r.width*W, (ev.clientY - r.top)/r.height*FH]; };
+cv.addEventListener('pointerdown', ev => { if (!B) return; const [x, y] = evXY(ev); if (B.ship && Math.hypot(x - B.ship.x, y - B.ship.y) < 50) return shipTap(); rubbing = true; collectAt(x, y); });
+cv.addEventListener('pointermove', ev => { if (!B || !rubbing) return; const [x, y] = evXY(ev); collectAt(x, y); });
+addEventListener('pointerup', () => rubbing = false); addEventListener('pointercancel', () => rubbing = false);
 
 // ───────── 화면 위 정보 ─────────
 function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent = fmt(S.orb); $('cGold').textContent = fmt(S.gold); if (!B) return;
@@ -462,7 +490,7 @@ function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent =
   const gb = $('glbar'), G = [...(B.glSet || [])], gk = G.join(); if (gb.dataset.k !== gk){ gb.dataset.k = gk; gb.innerHTML = G.map(id => '<button data-g="' + id + '" onclick="glCast(\'' + id + '\')"><i></i><span>' + SK[id].n + '<br>' + SK[id].eth + '</span></button>').join(''); }
   for (const b of gb.children){ const v = (B.gl[b.dataset.g] || 0)/SK[b.dataset.g].cd; b.firstChild.style.height = v*100 + '%'; b.classList.toggle('rdy', v >= 1 && S.eth >= SK[b.dataset.g].eth); }
   const tx = $('tix'), tk2 = B.mode + S.tix.raid + ',' + S.tix.mine; if (tx.dataset.k !== tk2){ tx.dataset.k = tk2; tx.innerHTML = B.mode !== 'stage' ? '' : [['raid', '토벌 티켓', 'g0', 'r'], ['mine', '채광 티켓', 'ore0', 'm']].filter(t => S.tix[t[0]] > 0).map(t => '<button class="' + t[3] + (S.tix[t[0]] >= 20 ? ' full' : '') + '" onclick="tixTap(\'' + t[0] + '\')" aria-label="' + t[1] + ' ' + S.tix[t[0]] + '/20"><i class="hx">' + dcs(t[2], 30) + '</i><span>' + t[1] + ' ' + S.tix[t[0]] + '/20</span></button>').join(''); }
-  $('bChest').style.display = B.chests.length ? 'flex' : 'none'; $('chN').textContent = B.chests.length; $('bSpd').textContent = 'x' + S.speed; $('bPause').classList.toggle('on', paused);
+  $('bChest').style.display = 'none'; $('bSpd').textContent = 'x' + S.speed; $('bPause').classList.toggle('on', paused);
   badge('bdQuest', qReady()); badge('bdShop', S.dbox.n); badge('bdItem', S.inv.filter(i => i.nw).length); }
 const badge = (id, n) => { const b = $(id); b.style.display = n ? 'block' : 'none'; b.textContent = n > 99 ? '99+' : n; };
 function toast(s){ const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 1800); }
@@ -600,6 +628,7 @@ window.claimAll = () => { let n = 0; for (const q of NQ) while (nqOK(q) && n < 6
 function pShop(){ let h = '<div class="shopbox">' + BOXT.map((b, i) => '<div class="box">' + dcs(b.ic, 72) + '<b>' + b.n + '</b><p>' + (i === 0 ? '보관 ' + S.dbox.n + '/99개<br>매일 1개' + (S.ticket ? '(+1)' : '') : '크리스탈 ' + b.cost) + '<br>카드 · 아이템 · 재화 6칸</p>' +
     [1, 10].map(n => '<button class="btn' + (canBox(i, n) ? ' red' : '') + '" style="margin-top:2px" onclick="openBox(' + i + ',' + n + ')"' + (canBox(i, n) ? '' : ' disabled') + '><b>' + (i === 0 ? '상자 ' + n + '개' : cico('crystal') + '-' + fmtc(b.cost*n)) + '</b>' + n + '개 열기</button>').join('') + '</div>').join('') + '</div>';
   h += '<div class="qsec">오브 → 골드 환전</div><div class="pack">' + [[1000, 20000], [100000, 2250000], [10000000, 245000000]].map((p, i) => '<div style="opacity:1;cursor:pointer" onclick="exch(' + i + ')">' + ic(14, 1) + '골드 +' + fmt(p[1]) + '<small>오브 ' + fmt(p[0]) + '</small></div>').join('') + '</div>';
+  h += '<div class="qsec">짐꾼</div><div class="note">바닥의 동전과 상자를 주워 옵니다. 지금 Lv.' + S.porter + ' · 초당 ' + Math.round(porterSpd()) + 'px' + (S.porter >= PORTER_MAX ? ' (최고)' : '') + '<br>' + (S.porter < PORTER_MAX ? '<button class="btn' + (S.gold >= porterCost() ? ' red' : '') + '" onclick="porterUp()"' + (S.gold >= porterCost() ? '' : ' disabled') + '><b>' + cico('gold') + '-' + fmt(porterCost()) + '</b> 속도 +15%</button>' : '') + '</div>';
   h += '<div class="qsec">포춘 티켓 (결제 상품 자리)</div><div class="note">줍는 골드·오브·크리스탈 2배, 경험치 2배, 2배속, 매일 상자 2개. (안내문의 아이템 드랍 2배는 원작 코드에 없어 넣지 않음) 시험판이라 결제 없이 켜고 끌 수 있습니다.<br><button class="btn' + (S.ticket ? ' blue' : '') + '" onclick="S.ticket=!S.ticket;save();draw()">티켓 ' + (S.ticket ? '켜짐' : '꺼짐') + '</button> <button class="btn" onclick="S.crystal+=1000;save();draw()">시험용 크리스탈 +1000</button> <button class="btn" onclick="S.tix.raid=20;S.tix.mine=20;save();draw();toast(\'토벌·채광 티켓 20장씩\')">시험용 티켓 20장씩</button></div>';
   h += '<div class="qsec">던전 티켓</div><div class="note">토벌 티켓 ' + S.tix.raid + '/20 · 채광 티켓 ' + S.tix.mine + '/20 (필드 상자에서 3/101, 20장이 모이면 나가기 → 던전에서 입장)</div>'; return h; }
 const canBox = (i, n) => i === 0 ? S.dbox.n >= n : S.crystal >= BOXT[i].cost*n;
@@ -635,6 +664,7 @@ $('bExit').onclick = () => { if (B && B.mode !== 'stage') return pop('<h3>던전
   h += '<div class="qsec">던전 (티켓 20장)</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px"><button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="ticketGo(\'raid\')"' + (S.tix.raid >= 20 ? '' : ' disabled') + '><b>토벌 던전</b>' + DNAME[87] + ' · ' + DNAME[88] + ' · 티켓 ' + S.tix.raid + '/20</button><button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="ticketGo(\'mine\')"' + (S.tix.mine >= 20 ? '' : ' disabled') + '><b>채광 던전</b>광석 60~80개 · 티켓 ' + S.tix.mine + '/20</button></div><p class="gray">티켓은 필드 상자에서 나옵니다. 거대 보스·광산 단계: ' + [87, 88, 89, 90, 93].map(i => DNAME[i] + ' ' + (dLv(i) + 1)).join(' · ') + '. 요일 던전은 일일 퀘스트에 붙습니다(월 오브 광산, 화~토 보스·크리스탈 광산).</p>';
   pop(h + '<div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
 window.goStage = gi => { shut(); S.loop = 0; startStage(gi); save(); };
+window.porterUp = () => { if (S.porter >= PORTER_MAX || S.gold < porterCost()) return; S.gold -= porterCost(); S.porter++; snd('up'); save(); draw(); };
 window.tixTap = k => { const n = S.tix[k], nm = k === 'raid' ? '토벌 던전' : '채광 던전', d = k === 'raid' ? DNAME[87] + '·' + DNAME[88] + ' 두 마리를 10분 안에 쓰러뜨립니다. 함께 나오는 잡몹은 지금 웨이브 구성입니다.' : '광석 60~80개를 10분 안에 모두 캡니다. 한 번 칠 때마다 1~4씩 깎이고, 칠 때마다 에테르·오브·크리스탈이 나옵니다.';
   if (n < 20) return toast(nm + ' 티켓 ' + n + '/20 · 필드 상자를 열 때 3/101 확률로 나옵니다');
   pop('<h3>' + nm + '</h3><p style="text-align:center">' + d + '<br><span class="gray">티켓 20장을 모두 쓰고, 지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="ticketGo(\'' + k + '\')">입장</button></div>'); };
