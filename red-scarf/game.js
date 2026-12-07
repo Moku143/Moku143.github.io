@@ -16,12 +16,12 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, raidTier:0, dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
-S = load() || fresh(); if (!S.porter) S.porter = 1;
+S = load() || fresh(); if (!S.porter) S.porter = 1; if (S.raidTier === undefined) S.raidTier = 0;
 const ethMax = () => 100*S.nq.q1 + 400, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
 function dq(id, n){ if (S.dq.day !== day()) dqRoll(); if (S.dq.ids.includes(id)) S.dq.p[id] = (S.dq.p[id] || 0) + n; }
@@ -91,7 +91,7 @@ function refreshEnt(e){ if (!e.u || e.kind !== 'unit') return; const s = ustats(
 function mkMob(k, lv, x, y, o){ const m = MOB(k), hp = Math.round(m.hp + 4.25*lv); return Object.assign({id:eid++, side:1, kind:'mob', m, k, lv, x, y, hp, mhp:hp, S:{at:m.at > 0 ? m.at + .475*lv : 0, df:m.df.map(d => d > 0 ? Math.floor(d + .045*lv) : 0), cr:m.cr, spd:m.spd, ratio:m.ratio, t:m.t, rg:m.rg*RU, role:m.rg >= 2 ? 'r' : 'm', pas:new Set(m.pas)}, st:'walk', t:Math.random()*5, aT:rnd(.4, 1.2), tg:null, dead:false, fade:1, bf:{}, gg:{}, lastAct:-9, hitT:0, flip:Math.random() < .5, born:0}, o || {}); }
 function syncParty(){ if (!B) return; const P = party(); B.ents = B.ents.filter(e => e.kind !== 'unit' || P.includes(e.u)); P.forEach((u, i) => { const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (!e) B.ents.push(mkUnitEnt(u, i)); else refreshEnt(e); }); }
 function band(a, b, t){ $('bandT').textContent = a; $('bandS').textContent = b || ''; $('band').style.display = 'flex'; bandT = t || 1.6; }
-function newField(mode){ const old = B ? B.ents.filter(e => e.kind === 'unit') : []; B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], porter:B && B.porter ? B.porter : {x:W/2, y:FH - 60, t:0, tg:null, flip:false}, tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
+function newField(mode){ const old = B && B.mode === 'stage' && mode === 'stage' ? B.ents.filter(e => e.kind === 'unit') : [];  /* 던전에 들어가고 나올 때는 모두 다시 일어남 */ B = {mode, ents:[], proj:[], zones:[], corpses:[], vapors:[], chests:B && B.chests ? B.chests : [], coins:B && B.coins ? B.coins : [], porter:B && B.porter ? B.porter : {x:W/2, y:FH - 60, t:0, tg:null, flip:false}, tower:{hp:towerMax(), max:towerMax(), hitT:0}, t:0, phase:'fight', cnt:0, spawned:0, killed:0, spT:1, portals:[], gl:{}, ship:null, glShip:null, d:null};
   party().forEach((u, i) => { const e = mkUnitEnt(u, i), o = old.find(x => x.u === u); if (o && o.dead){ e.dead = true; e.hp = 0; e.rt = o.rt; e.st = 'die'; e.t = 9; } B.ents.push(e); }); fx = []; }
 function startStage(gi, keep){ S.stage = gi; if (!keep) S.wave = 0; newField('stage'); S.eth = Math.min(S.eth, ethMax()); startWave(); }
 function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S.loop : 0; return {lv:w.lv + 1200*lp, cnt:w.cnt, C:w.C + 1100*lp, mobs:w.mobs}; }
@@ -318,17 +318,31 @@ function mineHit(src, o, d){ o.hp -= d; o.hitT = .1; const C = B.d.C, crys = o.k
   for (let i = 0; i < rolls; i++){ if (crys){ if (Math.floor(Math.random()*17) < 10){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(15)){ const v = ri(2, 6)*tk(); S.crystal += v; num(o.x, o.y - 46, '크리스탈 +' + v, '#7fd0ff', 1); } }
     else { if (Math.floor(Math.random()*13) < 6){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(11)){ const v = Math.round(C*rnd(.6, 6.5))*tk(); S.orb += v; dq('orbget', v); num(o.x, o.y - 46, '오브 +' + fmtc(v), '#ff9a4a', 1); } } }
   if (o.hp <= 0){ o.dead = true; o.gone = true; sprFx('fx_boom', o.x, o.y - 16, 12, 128, 128, .4, .6, 0); if (!B.ents.some(x => x.kind === 'ore' && !x.dead && x !== o)) dungeonWin(); } }
-// 토벌: 근처 스테이지 보스의 정예판(체력 ×20, 크게) + 그 스테이지 마지막 웨이브 잡몹 120마리. 정예를 쓰러뜨리면 성공
-function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 1을 깨면 열립니다'); if (S.dun[k].n <= 0) return toast('다음 충전까지 ' + hms(dunLeft(k)));
-  S.dun[k].n--; if (S.dun[k].n === DUN_MAX - 1) S.dun[k].t = Date.now(); S.wave = 0; shut(); closeP(); const {w, boss} = dunBase();
-  if (k === 'raid'){ newField('raid'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C, mobs:w.mobs}; B.cnt = 120; B.spawned = 0; setPortals();
-    const e = mkMob(boss[0], boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
-    band('토벌: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(boss[1]), 2); snd('roar'); }
-  else { newField('mine'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C}; const n = ri(30, 40);
+// 토벌 단계 (우리 방식): n단계 = n번째 보스 스테이지의 정예 보스(체력 ×20) + 그 스테이지 마지막 웨이브 잡몹 120마리.
+// 76단계(보스 스테이지 수)를 넘으면 마지막 보스 스테이지에서 단계마다 레벨 +1,200, 보상 기준 C +50
+const RAID_ST = STAGES.filter(s => s.boss);
+function raidTier(t){ const st = RAID_ST[Math.min(t, RAID_ST.length) - 1], x = Math.max(0, t - RAID_ST.length), w = st.waves[st.waves.length - 1];
+  return {st, lv:w.lv + 1200*x, C:w.C + 50*x, mobs:w.mobs, boss:[st.boss[0], st.boss[1] + 1200*x]}; }
+// 단계 보상 (도전 성공과 소탕이 같은 양): 보스 덩이 5번어치 골드·오브, 크리스탈 50~400, 상자 3개(+잡몹 처치 골드 몫)
+function raidReward(t){ const d = raidTier(t), C = d.C, ar = d.mobs.reduce((a, k) => a + MOB(k).ratio, 0)/d.mobs.length;
+  let cry = ri(50, 100); for (let i = 0; i < 3; i++) if (chance(.5)) cry += ri(50, 100);
+  return {gold:Math.round(5*120*C*rnd(.7, 1.5) + 120*ar*C*rnd(.6, 1.5))*tk(), orb:Math.max(4, Math.round(5*12*C*rnd(.7, 1.5)))*tk(), cry:cry*tk(), items:3, V:(S.regV[d.st.r] || 0) + 1000}; }
+function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 1을 깨면 열립니다');
+  if (k === 'mine'){ if (S.dun.mine.n <= 0) return toast('다음 충전까지 ' + hms(dunLeft('mine'))); S.dun.mine.n--; if (S.dun.mine.n === DUN_MAX - 1) S.dun.mine.t = Date.now(); }
+  S.wave = 0; shut(); closeP();
+  if (k === 'raid'){ const t = S.raidTier + 1, d = raidTier(t); newField('raid'); B.raidT = t; B.timer = 600; B.gl = {}; B.d = {lv:d.lv, C:d.C, mobs:d.mobs}; B.cnt = 120; B.spawned = 0; setPortals();   // 도전: 입장 횟수를 쓰지 않음
+    const e = mkMob(d.boss[0], d.boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
+    band('토벌 ' + t + '단계: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · 실패해도 잃는 것 없음 · Lv.' + fmtc(d.boss[1]), 2.2); snd('roar'); }
+  else { const {w} = dunBase(); newField('mine'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C}; const n = ri(30, 40);
     for (let j = 0; j < n; j++){ const crys = oneIn(5); B.ents.push({id:eid++, side:1, kind:'ore', x:rnd(30, W - 30), y:rnd(90, TW.y - 20), hp:40, mhp:40, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set()}, bf:{}, dead:false, hitT:0, t:0, k:crys ? 'ore1' : 'ore0'}); }
     band('광산', '광석 ' + n + '개 · 한 번 칠 때마다 1~4', 2); }
   save(); }
-function dungeonWin(){ if (B.phase !== 'fight') return; B.gl = {}; endDungeon(B.mode === 'raid' ? '토벌 성공!' : '광산을 모두 캤습니다!'); }
+// 소탕: 입장 횟수 1회로 깬 최고 단계 보상을 바로 받음
+window.raidSweep = () => { dunTick(); const t = S.raidTier; if (t < 1) return toast('먼저 1단계를 도전해서 깨세요'); if (S.dun.raid.n <= 0) return toast('다음 충전까지 ' + hms(dunLeft('raid')));
+  S.dun.raid.n--; if (S.dun.raid.n === DUN_MAX - 1) S.dun.raid.t = Date.now(); const r = raidReward(t); S.gold += r.gold; S.orb += r.orb; S.crystal += r.cry; dq('goldget', r.gold); dq('orbget', r.orb);
+  const got = []; for (let i = 0; i < r.items; i++){ const it = makeItem(r.V, true); if (addItem(it)) got.push(it); else S.orb += sellPrice(baseOf(it), it.s); }
+  snd('win'); save(); pop('<h3>토벌 ' + t + '단계 소탕</h3><p style="text-align:center">골드 +' + fmt(r.gold) + ' · 오브 +' + fmtc(r.orb) + ' · 크리스탈 +' + r.cry + '</p><div class="flip">' + got.map(it => cardFace({t:'item', it})).join('').replace(/class="fc"/g, 'class="fc" style="width:104px;height:140px;font-size:11px"') + '</div><p class="gray" style="text-align:center">남은 입장 ' + S.dun.raid.n + '/' + DUN_MAX + '</p><div class="row"><button class="btn" onclick="shut();draw()">닫기</button></div>'); };
+function dungeonWin(){ if (B.phase !== 'fight') return; B.gl = {}; if (B.mode === 'raid'){ const first = B.raidT > S.raidTier; S.raidTier = Math.max(S.raidTier, B.raidT); save(); endDungeon('토벌 ' + B.raidT + '단계 돌파!' + (first ? ' 이제 이 단계로 소탕할 수 있습니다' : '')); } else endDungeon('광산을 모두 캤습니다!'); }
 function endDungeon(msg){ B.phase = 'dend'; B.pT = 2.5; band(msg, '', 2.5); snd('win'); }
 // ───────── 진행 ─────────
 let flashT = 0, shakeT = 0;
@@ -366,7 +380,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   // 컨디션: 10분마다 +1, 오를 때 체력을 채움
   while (Date.now() - S.condT >= 600000){ S.condT += 600000; S.units.forEach(u => { if (u.cond < 10){ u.cond++; const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (e){ refreshEnt(e); if (!e.dead) e.hp = e.mhp; } } }); }
   if (S.dq.day !== day()) dqRoll(); if ((B.dunT = (B.dunT || 0) - dt) <= 0){ B.dunT = 1; dunTick(); }
-  if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0) endDungeon('시간이 끝났습니다 · 실패'); }
+  if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0) endDungeon(B.mode === 'raid' ? '시간 끝 · 다시 도전할 수 있습니다' : '시간이 끝났습니다 · 실패'); }
   // 생성 (1초마다)
   if (B.phase === 'fight' && B.d && B.mode !== 'mine' && B.spawned < B.cnt){ B.spT -= dt; if (B.spT <= 0){ B.spT += 1; spawnTick(); } }
   for (const p of B.portals) p.a = B.spawned < B.cnt ? Math.min(1, p.a + dt*3) : Math.max(0, p.a - dt*.6);
@@ -399,7 +413,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   // 판정
   if (B.phase === 'fight'){
     // 넥서스 없음: 출전 유닛이 한꺼번에 모두 쓰러지면 패배 (하나씩 쓰러지면 60초 뒤 부활)
-    const P = B.ents.filter(e => e.kind === 'unit'); if (B.mode !== 'mine' && P.length && P.every(e => e.dead)){ if (B.mode === 'stage'){ B.phase = 'fail'; B.pT = 2.2; B.gl = {}; band('전멸', '이 스테이지를 웨이브 1부터 다시 합니다', 2.2); snd('roar'); } else endDungeon('전멸 · 실패'); return; }
+    const P = B.ents.filter(e => e.kind === 'unit'); if (B.mode !== 'mine' && P.length && P.every(e => e.dead)){ if (B.mode === 'stage'){ B.phase = 'fail'; B.pT = 2.2; B.gl = {}; band('전멸', '이 스테이지를 웨이브 1부터 다시 합니다', 2.2); snd('roar'); } else endDungeon(B.mode === 'raid' ? '전멸 · 다시 도전할 수 있습니다' : '전멸 · 실패'); return; }
     if (B.mode === 'stage' && B.spawned >= B.cnt && !B.bossDue && !alive(1).length){ const st = cur(); dq('wave', 1); S.regV[st.r] = (S.regV[st.r] || 0) + 1;
       if (S.wave < st.waves.length - 1 || st.endless){ if (S.wave < st.waves.length - 1) S.wave++; else { S.wave = 0; S.loop++; } startWave(); }
       else { B.phase = 'clear'; B.pT = 2.4; band('스테이지 클리어', '다음 스테이지로 이동합니다', 2.4); snd('win'); if (st.gi >= S.top) S.top = st.gi + 1; } save(); } }
@@ -487,7 +501,7 @@ addEventListener('pointerup', () => rubbing = false); addEventListener('pointerc
 // ───────── 화면 위 정보 ─────────
 function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent = fmt(S.orb); $('cGold').textContent = fmt(S.gold); if (!B) return;
   if (B.mode === 'stage'){ const st = cur(); $('sName').textContent = stageName(st) + (st.endless ? ' ·' + (S.loop + 1) : ''); $('sWave').textContent = (S.wave + 1) + '/' + st.waves.length; $('sMob').textContent = Math.max(0, B.cnt - B.killed) + '/' + B.cnt; }
-  else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 던전'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? B.ents.filter(x => x.kind === 'ore' && !x.dead).length + '광석' : alive(1).length + ''; }
+  else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 ' + B.raidT + '단계'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? B.ents.filter(x => x.kind === 'ore' && !x.dead).length + '광석' : alive(1).length + ''; }
   const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; dt.textContent = Math.floor(B.timer/60) + ':' + String(Math.floor(B.timer % 60)).padStart(2, '0'); } else dt.style.display = 'none';
   $('ethV').textContent = fmtc(S.eth) + ' / ' + fmtc(ethMax()); $('ethBar').style.width = S.eth/ethMax()*100 + '%';
   const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX;
@@ -496,7 +510,7 @@ function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent =
     r.querySelector('small').textContent = e.dead ? Math.ceil(e.rt) + '초' : 'Lv' + u.lv; r.querySelector('.hp span').textContent = '♥ ' + fmt(e.hp) + '/' + fmt(e.mhp); r.querySelector('.hp i').style.width = e.hp/e.mhp*100 + '%'; }
   const gb = $('glbar'), G = [...(B.glSet || [])], gk = G.join(); if (gb.dataset.k !== gk){ gb.dataset.k = gk; gb.innerHTML = G.map(id => '<button data-g="' + id + '" onclick="glCast(\'' + id + '\')"><i></i><span>' + SK[id].n + '<br>' + SK[id].eth + '</span></button>').join(''); }
   for (const b of gb.children){ const v = (B.gl[b.dataset.g] || 0)/SK[b.dataset.g].cd; b.firstChild.style.height = v*100 + '%'; b.classList.toggle('rdy', v >= 1 && S.eth >= SK[b.dataset.g].eth); }
-  const tx = $('tix'), open = S.top >= DUN_OPEN, tk2 = B.mode + open + S.dun.raid.n + ',' + S.dun.mine.n + (S.dun.raid.n && S.dun.mine.n ? '' : Math.floor(Date.now()/1000)); if (tx.dataset.k !== tk2){ tx.dataset.k = tk2; tx.innerHTML = B.mode !== 'stage' || !open ? '' : [['raid', '토벌', 'g0', 'r'], ['mine', '광산', 'ore0', 'm']].map(t => { const n = S.dun[t[0]].n; return '<button class="' + t[3] + (n > 0 ? ' full' : '') + '" onclick="dunTap(\'' + t[0] + '\')" aria-label="' + t[1] + ' 던전 ' + n + '/' + DUN_MAX + '"><i class="hx">' + dcs(t[2], 30) + '</i><span>' + t[1] + ' ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · ' + hms(dunLeft(t[0])) : '') + '</span></button>'; }).join(''); }
+  const tx = $('tix'), open = S.top >= DUN_OPEN, tk2 = B.mode + open + S.raidTier + ':' + S.dun.raid.n + ',' + S.dun.mine.n + (S.dun.raid.n && S.dun.mine.n ? '' : Math.floor(Date.now()/1000)); if (tx.dataset.k !== tk2){ tx.dataset.k = tk2; tx.innerHTML = B.mode !== 'stage' || !open ? '' : [['raid', '토벌', 'g0', 'r'], ['mine', '광산', 'ore0', 'm']].map(t => { const n = S.dun[t[0]].n; return '<button class="' + t[3] + (n > 0 ? ' full' : '') + '" onclick="dunTap(\'' + t[0] + '\')" aria-label="' + t[1] + ' 던전 ' + n + '/' + DUN_MAX + '"><i class="hx">' + dcs(t[2], 30) + '</i><span>' + t[1] + (t[0] === 'raid' ? ' ' + S.raidTier + '단계' : '') + ' ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · ' + hms(dunLeft(t[0])) : '') + '</span></button>'; }).join(''); }
   $('bChest').style.display = 'none'; $('bSpd').textContent = 'x' + S.speed; $('bPause').classList.toggle('on', paused);
   badge('bdQuest', qReady()); badge('bdShop', S.dbox.n); badge('bdItem', S.inv.filter(i => i.nw).length); }
 const badge = (id, n) => { const b = $(id); b.style.display = n ? 'block' : 'none'; b.textContent = n > 99 ? '99+' : n; };
@@ -664,15 +678,18 @@ $('bArena').onclick = () => toast('아레나는 준비 중입니다');
 $('bExit').onclick = () => { if (B && B.mode !== 'stage') return pop('<h3>던전 나가기</h3><p style="text-align:center">지금 나가면 보상 없이 끝납니다.</p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="shut();startStage(S.stage,1)">나가기</button></div>');
   let h = '<h3>월드맵</h3><p class="gray" style="text-align:center">월드맵으로 나가면 지금 스테이지는 웨이브 1부터 다시 합니다</p>';
   REG.forEach((R, ri) => { const L = STAGES.filter(s => s.r === ri); if (L[0].gi > S.top) return; h += '<div class="qsec">' + (ri + 1) + '. ' + R[0] + '</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">' + L.map(s => '<button class="btn' + (s.gi === S.stage ? ' blue' : '') + '" style="height:36px;font-size:13px" onclick="goStage(' + s.gi + ')"' + (s.gi > S.top ? ' disabled' : '') + '>' + (ri + 1) + '-' + (s.s + 1) + (s.boss ? ' ☠' : '') + '</button>').join('') + '</div>'; });
-  h += '<div class="qsec">던전 (8시간마다 1회 충전, 최대 ' + DUN_MAX + '회)</div>' + (S.top < DUN_OPEN ? '<p class="gray">지역 1을 깨면 열립니다.</p>' : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px">' + ['raid', 'mine'].map(k => '<button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="dunTap(\'' + k + '\')"><b>' + DNAME[k] + ' 던전</b>입장 ' + S.dun[k].n + '/' + DUN_MAX + (S.dun[k].n < DUN_MAX ? ' · ' + hms(dunLeft(k)) : '') + '</button>').join('') + '</div>');
+  h += '<div class="qsec">던전 (8시간마다 1회 충전, 최대 ' + DUN_MAX + '회 · 토벌 도전은 횟수 없이)</div>' + (S.top < DUN_OPEN ? '<p class="gray">지역 1을 깨면 열립니다.</p>' : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px">' + ['raid', 'mine'].map(k => '<button class="btn" style="height:44px;font-size:12px;flex-direction:column;gap:0" onclick="dunTap(\'' + k + '\')"><b>' + DNAME[k] + ' 던전' + (k === 'raid' ? ' · ' + S.raidTier + '단계' : '') + '</b>입장 ' + S.dun[k].n + '/' + DUN_MAX + (S.dun[k].n < DUN_MAX ? ' · ' + hms(dunLeft(k)) : '') + '</button>').join('') + '</div>');
   pop(h + '<div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
 window.goStage = gi => { shut(); S.loop = 0; startStage(gi); save(); };
 window.porterUp = () => { if (S.porter >= PORTER_MAX || S.gold < porterCost()) return; S.gold -= porterCost(); S.porter++; snd('up'); save(); draw(); };
-function dunInfo(k){ const {w, boss} = dunBase(), C = w.C;
-  return k === 'raid' ? '근처 스테이지 보스 <b>' + MOB(boss[0]).n + '</b>의 정예판(Lv.' + fmtc(boss[1]) + ', 체력 20배)과 잡몹 120마리.<br>성공 보상: 골드 약 ' + fmt(5*120*C*1.1) + ' · 오브 약 ' + fmtc(Math.round(5*12*C*1.1)) + ' · 크리스탈 50~400 · 상자 3개 + 잡몹 처치 보상'
-    : '광석 30~40개를 10분 안에 캡니다. 칠 때마다 오브(1/11, 약 ' + fmtc(Math.round(C*3.55)) + ')·크리스탈(1/15, 2~6)·에테르.'; }
-window.dunTap = k => { dunTick(); const n = S.dun[k].n;
-  pop('<h3>' + DNAME[k] + ' 던전</h3><p style="text-align:center">' + dunInfo(k) + '<br><span class="gray">남은 입장 ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · 다음 충전 ' + hms(dunLeft(k)) : '') + ' · 8시간마다 1회 충전<br>들어가면 지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="enterDungeon(\'' + k + '\')"' + (n > 0 ? '' : ' disabled') + '>입장</button></div>'); };
+function dunInfo(k){ const {w} = dunBase(); return '광석 30~40개를 10분 안에 캡니다. 칠 때마다 오브(1/11, 약 ' + fmtc(Math.round(w.C*3.55)) + ')·크리스탈(1/15, 2~6)·에테르.'; }
+const raidLine = t => { const d = raidTier(t), C = d.C; return MOB(d.boss[0]).n + ' 정예 Lv.' + fmtc(d.boss[1]) + ' · 골드 약 ' + fmt(5*120*C*1.1 + 120*d.mobs.reduce((a, k) => a + MOB(k).ratio, 0)/d.mobs.length*C*1.05) + ' · 오브 약 ' + fmtc(Math.round(66*C)) + ' · 크리스탈 50~400 · 상자 3'; };
+window.dunTap = k => { dunTick(); const n = S.dun[k].n, left = '남은 입장 ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · 다음 충전 ' + hms(dunLeft(k)) : '') + ' · 8시간마다 1회 충전';
+  if (k === 'raid'){ const t = S.raidTier;
+    return pop('<h3>토벌 던전</h3><p style="text-align:center"><b>도전 ' + (t + 1) + '단계</b><br>' + raidLine(t + 1) + '<br><span class="gray">입장 횟수를 쓰지 않습니다. 실패해도 잃는 것 없이 다시 도전할 수 있습니다.</span></p>' +
+      (t ? '<p style="text-align:center"><b>소탕 ' + t + '단계</b> (깬 최고 단계)<br>' + raidLine(t) + '<br><span class="gray">' + left + '</span></p>' : '<p class="gray" style="text-align:center">1단계를 깨면 소탕(입장 1회로 보상 바로 받기)이 열립니다.</p>') +
+      '<div class="row"><button class="btn" onclick="shut()">닫기</button>' + (t ? '<button class="btn blue" onclick="raidSweep()"' + (n > 0 ? '' : ' disabled') + '>소탕 ' + t + '단계</button>' : '') + '<button class="btn red" onclick="enterDungeon(\'raid\')">도전 ' + (t + 1) + '단계</button></div><p class="gray" style="text-align:center">도전하면 지금 스테이지는 웨이브 1부터 다시 합니다.</p>'); }
+  pop('<h3>광산 던전</h3><p style="text-align:center">' + dunInfo(k) + '<br><span class="gray">' + left + '<br>들어가면 지금 스테이지는 웨이브 1부터 다시 합니다.</span></p><div class="row"><button class="btn" onclick="shut()">취소</button><button class="btn red" onclick="enterDungeon(\'mine\')"' + (n > 0 ? '' : ' disabled') + '>입장</button></div>'); };
 $('bChest').onclick = () => { if (!B || !B.chests.length) return; let n = 0; const L = []; for (const c of B.chests){ const r = openChest(c); n++; if (r) L.push(r); } B.chests = []; snd('coin'); toast('상자 ' + n + '개 회수' + (L.length ? ' · ' + L.slice(0, 2).join(' · ') + (L.length > 2 ? ' 외' : '') : '')); save(); };
 
 // ───────── 반복 ─────────
