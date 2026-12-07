@@ -16,12 +16,12 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 let S;
 function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
-    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, raidTier:0, dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
+    dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, porter:1, raidTier:0, presets:{}, autoPre:true, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
   for (const c of [1, 2]){ const u = newUnit(c, 0); u.on = true; u.clv[c] = 1; S.units.push(u); } return S; }
 function load(){ try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === VER) return j; } catch(e){} return null; }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
-S = load() || fresh(); if (!S.porter) S.porter = 1; if (S.raidTier === undefined) S.raidTier = 0;
+S = load() || fresh(); if (!S.porter) S.porter = 1; if (!S.presets){ S.presets = {}; S.autoPre = true; S.curPre = ''; } if (S.raidTier === undefined) S.raidTier = 0;
 const ethMax = () => 100*S.nq.q1 + 400, towerMax = () => 1000*S.nq.q2 + 4000; // 달성 n번 → 100n+500 / 1000n+5000 (nq 는 다음 차례 번호)
 const party = () => S.units.filter(u => u.on), cur = () => STAGES[S.stage];
 function dq(id, n){ if (S.dq.day !== day()) dqRoll(); if (S.dq.ids.includes(id)) S.dq.p[id] = (S.dq.p[id] || 0) + n; }
@@ -99,6 +99,7 @@ function waveData(){ const st = cur(), w = st.waves[S.wave], lp = st.endless ? S
 function setPortals(){ const P = []; for (let i = 0; i < 3; i++) P.push({x:W/2 + (i - 1)*PX(150), y:Math.max(70, TW.y - PX(1100) + rnd(-PX(120), PX(60))), a:0}); B.portals = P; }
 function startWave(){ const st = cur(), d = waveData(), last = S.wave === st.waves.length - 1;
   Object.assign(B, {d, cnt:d.cnt, spawned:0, killed:0, spT:1, phase:'fight', bossDue:last && st.boss && !st.endless ? 1 : 0}); setPortals();
+  autoPre(B.bossDue ? 'boss' : 'hunt');
   for (let i = 0; i < 5; i++) spawnOne();                                                       // 전투 시작: 5마리 바로
   if (B.mode === 'stage' && !B.ship && oneIn(51)) B.ship = {x:-60, y:rnd(110, 220), vx:18, t:0, n:ri(8, 15)};   // 비공정 1/51
   band('Wave ' + (S.wave + 1) + ' Start', stageName(st) + (st.endless ? ' · ' + (S.loop + 1) + '바퀴' : '') + (B.bossDue ? ' · 보스 웨이브' : ''), 1.6); }
@@ -183,7 +184,7 @@ function collectAt(x, y){ let n = 0; B.coins = B.coins.filter(c => { if (Math.hy
   B.chests = B.chests.filter(c => { if (Math.hypot(c.x - x, c.y - y - 10) < PICK_R){ pickChest(c); n++; return false; } return true; }); return n; }
 // 짐꾼: 가장 가까운 동전·상자로 걸어가서 줍는다. 속도 = 50 × (1 + 0.15 × (레벨 − 1)) px/초 (우리가 정함)
 const porterSpd = () => 50*(1 + .15*(S.porter - 1)), porterCost = () => Math.round(2000*Math.pow(1.8, S.porter - 1)), PORTER_MAX = 20;
-function porterStep(dt){ const p = B.porter, L = B.coins.concat(B.chests); p.t += dt; if (!L.length){ p.tg = null; const hx = W/2 + Math.sin(B.t*.3)*60, hy = TW.y - 20, d = Math.hypot(hx - p.x, hy - p.y); if (d > 4){ const v = porterSpd()*.5*dt; p.x += (hx - p.x)/d*v; p.y += (hy - p.y)/d*v; p.flip = hx < p.x; p.walk = 1; } else p.walk = 0; return; }
+function porterStep(dt){ const p = B.porter, L = B.coins;  /* 짐꾼은 골드만 줍는다 (상자는 손으로 누르거나 '상자 열기' 스킬) */ p.t += dt; if (!L.length){ p.tg = null; const hx = W/2 + Math.sin(B.t*.3)*60, hy = TW.y - 20, d = Math.hypot(hx - p.x, hy - p.y); if (d > 4){ const v = porterSpd()*.5*dt; p.x += (hx - p.x)/d*v; p.y += (hy - p.y)/d*v; p.flip = hx < p.x; p.walk = 1; } else p.walk = 0; return; }
   if (!p.tg || !L.includes(p.tg)) p.tg = nearest(p, L); const t = p.tg, d = Math.hypot(t.x - p.x, t.y - p.y); p.flip = t.x < p.x; p.walk = 1;
   if (d < 8){ if (B.coins.includes(t)){ B.coins = B.coins.filter(c => c !== t); pickCoin(t); } else { B.chests = B.chests.filter(c => c !== t); pickChest(t); } p.tg = null; return; }
   const v = Math.min(d, porterSpd()*dt); p.x += (t.x - p.x)/d*v; p.y += (t.y - p.y)/d*v; }
@@ -333,7 +334,7 @@ function raidReward(t){ const d = raidTier(t), C = d.C, ar = d.mobs.reduce((a, k
   return {gold:Math.round(5*120*C*rnd(.7, 1.5) + 120*ar*C*rnd(.6, 1.5))*tk(), orb:Math.max(4, Math.round(5*12*C*rnd(.7, 1.5)))*tk(), cry:cry*tk(), items:3, V:(S.regV[d.st.r] || 0) + 1000}; }
 function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 1을 깨면 열립니다');
   if (S.dun[k].n <= 0) return toast('다음 충전까지 ' + hms(dunLeft(k))); S.dun[k].n--; if (S.dun[k].n === DUN_MAX - 1) S.dun[k].t = Date.now();
-  S.wave = 0; shut(); closeP();
+  S.wave = 0; shut(); closeP(); autoPre(k === 'raid' ? 'boss' : 'mine');
   if (k === 'raid'){ const t = S.raidTier + 1, d = raidTier(t); newField('raid'); B.raidT = t; B.timer = 600; B.gl = {}; B.d = {lv:d.lv, C:d.C, mobs:d.mobs}; B.cnt = 120; B.spawned = 0; setPortals();
     const e = mkMob(d.boss[0], d.boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
     band('토벌 ' + t + '단계: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(d.boss[1]), 2.2); snd('roar'); }
@@ -349,6 +350,20 @@ window.raidSweep = () => { dunTick(); const t = S.raidTier; if (t < 1) return to
 function dungeonWin(){ if (B.phase !== 'fight') return; B.gl = {}; if (B.mode === 'raid'){ const first = B.raidT > S.raidTier; S.raidTier = Math.max(S.raidTier, B.raidT); save(); endDungeon('토벌 ' + B.raidT + '단계 돌파!' + (first ? ' 이제 이 단계로 소탕할 수 있습니다' : '')); } else endDungeon('광산을 모두 캤습니다!'); }
 function dunFail(why){ if (B.mode === 'raid' && S.raidFree !== day()){ S.raidFree = day(); S.dun.raid.n = Math.min(DUN_MAX, S.dun.raid.n + 1); save(); return endDungeon(why + ' · 오늘 첫 실패라 입장 횟수를 돌려받았습니다'); } endDungeon(why + ' · 실패'); }
 function endDungeon(msg){ B.phase = 'dend'; B.pT = 2.5; band(msg, '', 2.5); snd('win'); }
+// ── 작전 프리셋 (우리 방식): 모든 유닛의 스킬 매크로(켜기·대상·조건·구간·순서)를 칸에 저장했다가 한 번에 불러옴.
+// 자동 전환을 켜면 보스 웨이브·토벌은 '보스', 광산은 '광산', 그 밖은 '사냥' 작전으로 바뀜 (그 칸이 저장돼 있을 때만)
+const PRESETS = [['hunt', '사냥'], ['boss', '보스'], ['mine', '광산']], PRE_N = {hunt:'사냥', boss:'보스', mine:'광산'};
+function snapMac(){ const o = {}; S.units.forEach(u => o[u.id] = {mac:JSON.parse(JSON.stringify(u.mac)), ord:skOrder(u).slice()}); return o; }
+function applyMac(k, quiet){ const p = S.presets[k]; if (!p) return false;
+  S.units.forEach(u => { const q = p[u.id]; if (!q) return; for (const id in q.mac) if (u.sk[id]) u.mac[id] = Object.assign({}, q.mac[id]); u.ord = q.ord.filter(id => u.sk[id]);
+    while (eqCnt(u) > EQ_MAX || capUsed(u) > capMax(u)){ const on = skOrder(u).filter(id => u.mac[id] && u.mac[id].on); u.mac[on[on.length - 1]].on = false; } });   // 그새 장착 한도를 넘으면 아래쪽부터 끔
+  S.curPre = k; if (!quiet) toast('작전: ' + PRE_N[k]); save(); return true; }
+function autoPre(k){ if (S.autoPre && S.presets[k] && S.curPre !== k && applyMac(k, true)) num(W/2, 120, '작전 → ' + PRE_N[k], '#9ad0ff', 1); }
+window.presetPop = () => pop('<h3>작전</h3><p class="gray" style="text-align:center">지금 모든 유닛의 스킬 설정(켜기·대상·조건·구간·순서)을 칸에 저장했다가 한 번에 불러옵니다.</p>' +
+  PRESETS.map(([k, n]) => '<div class="anr"><span><b' + (S.curPre === k ? ' style="color:#9ad0ff"' : '') + '>' + n + (S.curPre === k ? ' (사용 중)' : '') + '</b> <span class="gray">' + (S.presets[k] ? '저장됨' : '비어 있음') + '</span></span><span style="display:flex;gap:4px"><button class="btn" style="height:32px" onclick="preSave(\'' + k + '\')">지금 설정 저장</button><button class="btn blue" style="height:32px" onclick="preUse(\'' + k + '\')"' + (S.presets[k] ? '' : ' disabled') + '>불러오기</button></span></div>').join('') +
+  '<div class="anr"><span>자동 전환<br><span class="gray" style="font-size:11px">보스 웨이브·토벌 → 보스, 광산 → 광산, 그 밖 → 사냥</span></span><button class="btn' + (S.autoPre ? ' blue' : '') + '" onclick="S.autoPre=!S.autoPre;save();presetPop()">' + (S.autoPre ? '켜짐' : '꺼짐') + '</button></div><div class="row"><button class="btn" onclick="shut();if(PN)draw()">닫기</button></div>');
+window.preSave = k => { S.presets[k] = snapMac(); S.curPre = k; save(); toast(PRE_N[k] + ' 작전 저장'); presetPop(); };
+window.preUse = k => { applyMac(k); presetPop(); };
 // ───────── 진행 ─────────
 let flashT = 0, shakeT = 0;
 const ANIM = {idle:[0, 6, 6], walk:[1, 6, 10], atk:[2, 6, 12], sk:[3, 6, 10], hit:[4, 3, 10], die:[5, 3, 6]}, FR = {mage:{walk:8}};
@@ -509,7 +524,7 @@ function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent =
   else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 ' + B.raidT + '단계'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? fmt(B.mineDmg || 0) : alive(1).length + ''; }
   const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; const tm = Math.max(0, B.timer); dt.textContent = Math.floor(tm/60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); } else dt.style.display = 'none';
   $('ethV').textContent = fmtc(S.eth) + ' / ' + fmtc(ethMax()); $('ethBar').style.width = S.eth/ethMax()*100 + '%';
-  const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX;
+  const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX + (S.curPre ? ' · 작전 ' + PRE_N[S.curPre] : '');
   const pl = $('plist'), key = P.map(u => u.id + ':' + u.cls).join(); if (pl.dataset.k !== key){ pl.dataset.k = key; pl.innerHTML = P.map(u => '<div class="pr" data-u="' + u.id + '"><div class="pp"><img src="' + PORT[u.cls] + '" alt=""><div class="sk"></div><small></small></div><div class="hp"><span></span><u><i></i></u></div></div>').join(''); }
   for (const r of pl.children){ const u = S.units.find(x => x.id === +r.dataset.u), e = B.ents.find(x => x.u === u); if (!u || !e) continue; r.classList.toggle('dead', e.dead); r.querySelector('img').style.opacity = e.dead ? .25 : 1; r.querySelector('.sk').innerHTML = e.dead ? ic(15) : '';
     r.querySelector('small').textContent = e.dead ? Math.ceil(e.rt) + '초' : 'Lv' + u.lv; r.querySelector('.hp span').textContent = '♥ ' + fmt(e.hp) + '/' + fmt(e.mhp); r.querySelector('.hp i').style.width = e.hp/e.mhp*100 + '%'; }
@@ -534,7 +549,7 @@ function buyN(u){ let n = 0, c = 0, g = S.gold, L = u.lv; const r = CLS[u.cls].r
 window.lvUp = id => { const u = S.units.find(x => x.id === id), b = buyN(u); if (!b.ok) return; S.gold -= b.c; for (let i = 0; i < b.n; i++) levelUp(u); snd('up'); save(); draw(); };
 const ico14 = () => '<i class="ic" style="--i:14;width:18px;height:18px;background-size:324px 18px;background-position:-252px 0;margin-right:3px"></i>';
 const stars = n => '<span style="color:#ffd24a;font-size:11px">' + '★'.repeat(n) + '</span>';
-function pUnit(){ let h = '<div class="mulbar">' + [100, 10, 1].map(m => '<button class="' + (S.mul === m ? 'sel' : '') + '" onclick="S.mul=' + m + ';draw()">+' + m + '</button>').join('') + '</div>';
+function pUnit(){ let h = '<div class="mulbar">' + [100, 10, 1].map(m => '<button class="' + (S.mul === m ? 'sel' : '') + '" onclick="S.mul=' + m + ';draw()">+' + m + '</button>').join('') + '<button onclick="presetPop()" style="margin-left:auto">작전' + (S.curPre ? ': ' + PRE_N[S.curPre] : '') + (S.autoPre ? ' · 자동' : '') + '</button></div>';
   S.units.forEach((u, i) => { const s = ustats(u), b = buyN(u), need = lvCost(u.lv + 1, CLS[u.cls].ratio);
     h += '<div class="urow"><div class="por"><img src="' + PORT[u.cls] + '" alt=""><b class="lv">Lv.' + u.lv + '</b><span class="nm">' + u.name + '</span></div><div class="mid"><div class="bt3">' +
       '<button class="bOn' + (u.on ? ' on' : '') + '" onclick="tog(' + u.id + ')">' + (u.on ? 'On' : 'Off') + '</button><button class="bDet" onclick="det(' + u.id + ')"><span style="font-size:13px;color:' + GRADE_C[u.grade] + '">' + GRADE_N[u.grade] + '</span> ' + CLS[u.cls].n + '</button>' +
@@ -650,7 +665,7 @@ window.claimAll = () => { let n = 0; for (const q of NQ) while (nqOK(q) && n < 6
 function pShop(){ let h = '<div class="shopbox">' + BOXT.map((b, i) => '<div class="box">' + dcs(b.ic, 72) + '<b>' + b.n + '</b><p>' + (i === 0 ? '보관 ' + S.dbox.n + '/99개<br>매일 1개' + (S.ticket ? '(+1)' : '') : '크리스탈 ' + b.cost) + '<br>카드 · 아이템 · 재화 6칸</p>' +
     [1, 10].map(n => '<button class="btn' + (canBox(i, n) ? ' red' : '') + '" style="margin-top:2px" onclick="openBox(' + i + ',' + n + ')"' + (canBox(i, n) ? '' : ' disabled') + '><b>' + (i === 0 ? '상자 ' + n + '개' : cico('crystal') + '-' + fmtc(b.cost*n)) + '</b>' + n + '개 열기</button>').join('') + '</div>').join('') + '</div>';
   h += '<div class="qsec">오브 → 골드 환전</div><div class="pack">' + [[1000, 20000], [100000, 2250000], [10000000, 245000000]].map((p, i) => '<div style="opacity:1;cursor:pointer" onclick="exch(' + i + ')">' + ic(14, 1) + '골드 +' + fmt(p[1]) + '<small>오브 ' + fmt(p[0]) + '</small></div>').join('') + '</div>';
-  h += '<div class="qsec">짐꾼</div><div class="note">바닥의 동전과 상자를 주워 옵니다. 지금 Lv.' + S.porter + ' · 초당 ' + Math.round(porterSpd()) + 'px' + (S.porter >= PORTER_MAX ? ' (최고)' : '') + '<br>' + (S.porter < PORTER_MAX ? '<button class="btn' + (S.gold >= porterCost() ? ' red' : '') + '" onclick="porterUp()"' + (S.gold >= porterCost() ? '' : ' disabled') + '><b>' + cico('gold') + '-' + fmt(porterCost()) + '</b> 속도 +15%</button>' : '') + '</div>';
+  h += '<div class="qsec">짐꾼</div><div class="note">바닥의 골드를 주워 옵니다. 상자는 손으로 누르거나 정찰병의 상자 열기 스킬로 엽니다. 지금 Lv.' + S.porter + ' · 초당 ' + Math.round(porterSpd()) + 'px' + (S.porter >= PORTER_MAX ? ' (최고)' : '') + '<br>' + (S.porter < PORTER_MAX ? '<button class="btn' + (S.gold >= porterCost() ? ' red' : '') + '" onclick="porterUp()"' + (S.gold >= porterCost() ? '' : ' disabled') + '><b>' + cico('gold') + '-' + fmt(porterCost()) + '</b> 속도 +15%</button>' : '') + '</div>';
   h += '<div class="qsec">포춘 티켓 (결제 상품 자리)</div><div class="note">줍는 골드·오브·크리스탈 2배, 경험치 2배, 2배속, 매일 상자 2개. (안내문의 아이템 드랍 2배는 원작 코드에 없어 넣지 않음) 시험판이라 결제 없이 켜고 끌 수 있습니다.<br><button class="btn' + (S.ticket ? ' blue' : '') + '" onclick="S.ticket=!S.ticket;save();draw()">티켓 ' + (S.ticket ? '켜짐' : '꺼짐') + '</button> <button class="btn" onclick="S.crystal+=1000;save();draw()">시험용 크리스탈 +1000</button> <button class="btn" onclick="S.dun.raid.n=DUN_MAX;S.dun.mine.n=DUN_MAX;save();draw();toast(\'던전 입장 횟수 채움\')">시험용 던전 입장 채우기</button></div>';
   return h; }
 const canBox = (i, n) => i === 0 ? S.dbox.n >= n : S.crystal >= BOXT[i].cost*n;
