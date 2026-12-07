@@ -49,7 +49,7 @@ const TIER_CLS = t => CLS.map((c, i) => c && c.tier === t ? i : 0).filter(Boolea
 
 // ── 스킬 70개 + 몬스터 전용. cap 장착 용량, req 필요 클래스 레벨, c 가르치는 클래스, eth 에테르, cd 쿨타임, orb 오브 가격. 각인 크리스탈 = 오브의 약 12.1%
 // k 효과 종류, m 배율, ex 전용 클래스, gl 전역, t 공격 유형(0 물리 1 마법 2 화살 3 포탄, -1 시전자 유형)
-const S_ = (id, n, grp, cap, req, c, eth, cd, orb, k, o, d) => Object.assign({id, n, grp, cap, req, c, eth, cd, orb, cry:Math.round(orb*.1212), k, d}, o || {});
+const S_ = (id, n, grp, cap, req, c, eth, cd, orb, k, o, d) => { const r = Object.assign({id, n, grp, cap, req, c, eth, cd, orb, cry:Math.round(orb*.1212), k, d}, o || {}); if (o && o.n !== undefined){ r.cnt = o.n; r.n = n; } return r; };
 const SKL = [
   // 단일 대상 공격 6
   S_('s_bash', '강타', '단일', 1, 5, 1, 10, 3, 300, 'single', {m:1.0, kb:1, t:0}, '적 하나를 치고 뒤로 밀어낸다 (×1.0)'),
