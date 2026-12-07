@@ -14,7 +14,7 @@ const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getM
 
 // ───────── 저장 ─────────
 let S;
-function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, tr:[], cond:10, on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
+function newUnit(cls, grade){ return {id:S.nid++, name:NAMES[(S.nid*7) % NAMES.length], cls, grade, lv:1, exp:0, clv:{}, lvBy:{}, bon:{hp:0, at:[0, 0, 0, 0], df:[0, 0, 0, 0], cr:0}, reinc:0, tr:[], on:false, sk:{}, eq:[], mac:{}, an:{k:0, K:0, dmg:0, heal:0, eth:0, best:0, cur:0, taken:0}}; }
 function fresh(){ S = {v:VER, crystal:0, orb:0, gold:0, eth:0, nq:{q1:1, q2:1, q3:1, q4:1}, nc:{q1:0, q3:0, q4:0}, stage:0, wave:0, top:0, regV:{}, loop:0, units:[], nid:1, cards:{}, inv:[], iid:1,
     dq:{day:'', ids:[], p:{}, done:{}, wk:0}, dbox:{n:1, day:day()}, speed:1, snd:true, mul:1, kills:0, ticket:false, raidTier:0, presets:{}, autoPre:true, bed:0, soul:0, board:{c:[], t:0, pity:0}, pmax:PARTY_START, curPre:'', dun:{raid:{n:2, t:Date.now()}, mine:{n:2, t:Date.now()}}, condT:Date.now()};
   for (let i = 1; i <= 25; i++) S.cards[i] = [0, 0, 0, 0, 0, 0]; S.cards[1][0] = 99; S.cards[2][0] = 99;
@@ -50,7 +50,7 @@ const trTxt = t => { const T = TRAIT(t.id); return T.n + ' +' + T.v[t.r] + T.u; 
 function ustats(u){ const c = CLS[u.cls], gm = GRADE_M[u.grade], L = u.lv, E = eqSum(u), P = new Set(E.pas);
   let hp = gm*c.hp + 28.75*L + u.bon.hp + E.hp, at = (c.atk > 0 ? gm*c.atk + 1.875*L : 0) + u.bon.at[c.at] + E.at, df = c.def.map((d, i) => Math.floor(gm*d + (d > 0 ? .045*L : 0)) + u.bon.df[i] + E.df[i]), cr = c.cr + u.bon.cr + E.cr;
   const T = traitSum(u); at *= 1 + T.at/100; hp *= 1 + T.hp/100; cr += T.cr*30;
-  if (P.has('p_atk10')) at *= 1.1; if (P.has('p_hp10')) hp *= 1.1; df = df.map((d, i) => P.has('p_df' + i) ? d*1.1 : d); hp *= COND_HP(u.cond);
+  if (P.has('p_atk10')) at *= 1.1; if (P.has('p_hp10')) hp *= 1.1; df = df.map((d, i) => P.has('p_df' + i) ? d*1.1 : d);
   return {hp:Math.round(hp), at, df, cr, spd:c.spd + E.spd + T.spd, ratio:c.ratio, t:c.at, rg:c.rg*RU, role:c.role, fixed:c.fixed, pas:P, tr:T}; }
 const canEq = (u, it) => { const b = baseOf(it); if (u.lv < it.s.req) return '레벨 ' + it.s.req + ' 필요'; if (b.ty === 'w' && b.wf !== CLS[u.cls].wf) return WF[CLS[u.cls].wf] + ' 계열만'; if (b.ty === 'ac' && b.acc !== 'com' && u.eq.some(id => { const o = itemOf(id); return o && o !== it && baseOf(o).acc === b.acc; })) return ACCN[b.acc] + '은(는) 하나만'; return ''; };
 const ownerOf = id => S.units.find(u => u.eq.includes(id));
@@ -170,7 +170,7 @@ function giantDrop(m){ m.gd = m.gd || 0; const r = m.hp/m.mhp; while (m.gd < 4 &
 // 회복: 역병이면 못 받음, P25 2배, 회복을 받으면 빙결이 풀림
 function heal(src, e, v, passive){ if (!e || e.dead || has(e, 'plague')) return; if (e.S.pas.has('p_heal2')) v *= 2; if (!passive) delete e.bf.freeze; v = Math.round(Math.min(v, e.mhp - e.hp)); if (v <= 0) return; e.hp += v; if (src && src.u && src.kind === 'unit'){ src.u.an.heal += v; dq('heal', v); } num(e.x, e.y - 40, '+' + fmt(v), '#7fe07a'); }
 function die(e, src){ e.hp = 0; e.dead = true; e.st = 'die'; e.t = 0;
-  if (e.kind === 'unit'){ if (e.charmed){ e.side = 0; e.charmed = 0; delete e.bf.charm; } e.sealed = 0; e.rt = RESPAWN; if (B.mode === 'stage' && cur().r >= 2) e.u.cond = Math.max(0, e.u.cond - 1); snd('die'); return; }
+  if (e.kind === 'unit'){ if (e.charmed){ e.side = 0; e.charmed = 0; delete e.bf.charm; } e.sealed = 0; e.rt = RESPAWN; snd('die'); return; }
   if (e.kind === 'mob') return killMob(e, src); e.gone = true; }
 const killerOf = src => src && src.kind === 'unit' ? src : src && src.owner && src.owner.kind === 'unit' ? src.owner : null;
 function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charmed){ m.side = 1; m.charmed = 0; } if (m.side === 0 && !wasFoe){ m.gone = true; return; }   // 아군 해골 등
@@ -407,8 +407,6 @@ function unitAI(e, dt){ if (e.dead){ if (e.kind === 'unit'){ e.rt -= dt; if (e.r
   else if (e.aT <= 0){ e.aT = atkWait(Math.floor(spd), e.S.fixed); e.lastAct = B.t; basic(e, t); }
   else if (e.st !== 'idle') e.st = 'idle'; }
 function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('band').style.display = 'none'; flashT -= dt; shakeT -= dt;
-  // 사기: 10분마다 +1, 오를 때 체력을 채움
-  while (Date.now() - S.condT >= 600000){ S.condT += 600000; S.units.forEach(u => { if (u.cond < 10){ u.cond++; const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (e){ refreshEnt(e); if (!e.dead) e.hp = e.mhp; } } }); }
   if (S.dq.day !== day()) dqRoll(); if ((B.dunT = (B.dunT || 0) - dt) <= 0){ B.dunT = 1; dunTick(); }
   if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0){ if (B.mode === 'mine') mineEnd(); else dunFail('시간 끝'); } }
   // 생성 (1초마다)
@@ -604,7 +602,7 @@ function pDet(){ const u = S.units.find(x => x.id === DU); if (!u){ PN = 'unit';
   h += '<div class="dline"><b class="num">Lv. ' + u.lv + '</b><b>' + u.name + '</b><span style="color:#6ab8ff;font-size:12px">Exp.</span><span class="bar xp" style="height:16px"><i style="width:' + Math.min(100, u.exp/need*100) + '%"></i><span style="line-height:16px">' + fmt(u.exp) + '/' + fmt(need) + '</span></span></div>';
   const gm = GRADE_M[u.grade];
   h += '<div class="stg"><div><em>공격</em>' + fmt(s.at) + ' <span class="g">+' + (c.g.at[c.at] + (c.atk > 0 ? 1.875 : 0)).toFixed(2) + '</span></div><div><em>체력</em>' + fmt(e ? e.hp : s.hp) + '/' + fmt(s.hp) + '</div><div><em>속도</em>' + s.spd + '</div><div><em>치명</em>' + (s.cr/30).toFixed(2) + '%</div>' +
-    s.df.map((d, i) => '<div><em>' + AT_N[i] + '방어</em>' + d.toFixed(1) + '</div>').join('') + '<div><em>비율</em>' + c.ratio + '</div><div><em>공격 유형</em>' + AT_N[c.at] + '</div><div><em>사기</em>' + u.cond + '/10</div><div><em>환생</em>' + u.reinc + '</div></div>';
+    s.df.map((d, i) => '<div><em>' + AT_N[i] + '방어</em>' + d.toFixed(1) + '</div>').join('') + '<div><em>비율</em>' + c.ratio + '</div><div><em>공격 유형</em>' + AT_N[c.at] + '</div><div><em>마나 상한</em>' + manaMax() + '</div><div><em>환생</em>' + u.reinc + '</div></div>';
   h += '<div class="trs">' + TRAIT_AT.map((n, i) => { const t = (u.tr || [])[i]; return t ? '<button class="trc" style="--rc:' + TRAIT_RC[t.r] + '" onclick="trPop(' + u.id + ',' + i + ')"><small>' + TRAIT_R[t.r] + '</small>' + trTxt(t) + '</button>' : '<div class="trc lk"><small>각인 ' + (i + 1) + '</small>환생 ' + n + '회</div>'; }).join('') + '</div>';
   h += '<div class="eqs">' + SLOTN.map((n, i) => { const it = u.eq[i] && itemOf(u.eq[i]); return '<div class="slot" style="border-color:' + (it ? IG_C[it.g - 1] : '#3a3c44') + '" onclick="' + (it ? 'itemPop(' + it.id + ',' + u.id + ')' : '') + '">' + (it ? dcs(baseOf(it).ic, 48) : n) + '</div>'; }).join('') + '</div>';
   h += '<div class="tabs">' + [['inv', '인벤토리'], ['sk', '스킬'], ['cls', '직업 변경'], ['an', '전투분석']].map(t => '<button class="' + (DT === t[0] ? 'sel' : '') + '" onclick="dtab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';

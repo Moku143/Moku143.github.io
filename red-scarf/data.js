@@ -420,7 +420,6 @@ const DQ_WEEK = [[1, 93, 28], [2, 87, 34], [3, 88, 41], [4, 94, 47], [5, 89, 59]
 // ── 레벨·경험치·환생·계약 해지 공식
 const lvCost = (L, ratio) => Math.floor(Math.pow(Math.floor(L*12.75*Math.pow(ratio, 1.25)), 1.25)); // L = 오를 레벨
 const reincCry = u => Math.round((u.lv*CLS[u.cls].ratio*.12 + 30)*(1 + .001*Math.min(100, u.reinc)) + Object.keys(u.sk).filter(k => u.sk[k] === 'o').reduce((a, k) => a + SK[k].orb/2750, 0));
-const COND_HP = c => c <= 1 ? .5 : c === 2 ? .8 : 1;
 // 우리 방식: 출전은 4칸에서 시작해 지역을 하나 해방할 때마다 1칸씩, 최대 10칸. 보유는 12칸에서 보석으로 늘려 최대 40칸.
 // 몬스터 수·보스 체력은 그 지역에서 예상되는 출전 칸 수 ÷ 8 배 (8칸까지는 원래대로, 9칸 지역 1.125배, 10칸 지역부터 1.25배)
 const RESPAWN = 60, PARTY_MAX = 10, PARTY_START = 4, UNIT_MAX = 40, UNIT_START = 12, EQ_MAX = 11, BAG_MAX = 450, FIELD_CHEST_MAX = 80;
