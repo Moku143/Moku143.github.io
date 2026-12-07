@@ -318,11 +318,14 @@ function mineHit(src, o, d){ o.hp -= d; o.hitT = .1; const C = B.d.C, crys = o.k
   for (let i = 0; i < rolls; i++){ if (crys){ if (Math.floor(Math.random()*17) < 10){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(15)){ const v = ri(2, 6)*tk(); S.crystal += v; num(o.x, o.y - 46, '크리스탈 +' + v, '#7fd0ff', 1); } }
     else { if (Math.floor(Math.random()*13) < 6){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(11)){ const v = Math.round(C*rnd(.6, 6.5))*tk(); S.orb += v; dq('orbget', v); num(o.x, o.y - 46, '오브 +' + fmtc(v), '#ff9a4a', 1); } } }
   if (o.hp <= 0){ o.dead = true; o.gone = true; sprFx('fx_boom', o.x, o.y - 16, 12, 128, 128, .4, .6, 0); if (!B.ents.some(x => x.kind === 'ore' && !x.dead && x !== o)) dungeonWin(); } }
-// 토벌 단계 (우리 방식): n단계 = n번째 보스 스테이지의 정예 보스(체력 ×20) + 그 스테이지 마지막 웨이브 잡몹 120마리.
-// 76단계(보스 스테이지 수)를 넘으면 마지막 보스 스테이지에서 단계마다 레벨 +1,200, 보상 기준 C +50
-const RAID_ST = STAGES.filter(s => s.boss);
-function raidTier(t){ const st = RAID_ST[Math.min(t, RAID_ST.length) - 1], x = Math.max(0, t - RAID_ST.length), w = st.waves[st.waves.length - 1];
-  return {st, lv:w.lv + 1200*x, C:w.C + 50*x, mobs:w.mobs, boss:[st.boss[0], st.boss[1] + 1200*x]}; }
+// 토벌 단계 (우리 방식): 웨이브 3,847개를 20개 간격으로 끊어 단계를 만든다 (193단계, 웨이브 곡선을 그대로 따라 완만하게 오름).
+// n단계 = (n−1)×20번째 웨이브의 레벨·몬스터·보상 기준 C. 정예 보스 = 그 스테이지(없으면 가까운 앞쪽) 일반 보스 종류, 레벨 = 웨이브 레벨 × 1.5, 체력 ×20.
+// 193단계를 넘으면 단계마다 레벨 +240, C +220 (반복 지역 증가량을 20웨이브로 나눈 값)
+const RAID_STEP = 20, ALLW = []; STAGES.forEach(st => st.waves.forEach(w => ALLW.push({st, w})));
+const RAID_N = Math.ceil(ALLW.length/RAID_STEP);
+function raidTier(t){ const a = ALLW[Math.min(ALLW.length - 1, (Math.min(t, RAID_N) - 1)*RAID_STEP)], x = Math.max(0, t - RAID_N), lv = a.w.lv + 240*x;
+  const ok = s => s.boss && !MOB(s.boss[0]).giant; let bs = a.st; for (let i = a.st.gi; i >= 0 && !ok(bs); i--) bs = STAGES[i]; if (!ok(bs)) bs = STAGES.find(ok);   // 거대 보스(체력 30만~525만)는 빼고 일반 보스 종류만
+  return {st:a.st, lv, C:a.w.C + 220*x, mobs:a.w.mobs, boss:[bs.boss[0], Math.max(2, Math.round(lv*1.5))]}; }
 // 단계 보상 (도전 성공과 소탕이 같은 양): 보스 덩이 5번어치 골드·오브, 크리스탈 50~400, 상자 3개(+잡몹 처치 골드 몫)
 function raidReward(t){ const d = raidTier(t), C = d.C, ar = d.mobs.reduce((a, k) => a + MOB(k).ratio, 0)/d.mobs.length;
   let cry = ri(50, 100); for (let i = 0; i < 3; i++) if (chance(.5)) cry += ri(50, 100);
