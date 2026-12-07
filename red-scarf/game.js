@@ -187,8 +187,12 @@ function killMob(m, src){ const wasFoe = m.side === 1 || m.charmed; if (m.charme
   if (B.mode === 'raid' && m.elite) dungeonWin(); }
 // ── 바닥 전리품 (우리 방식): 골드는 동전 더미로 떨어지고, 누르거나 문질러서 줍거나 짐꾼이 줍는다
 const COIN_MAX = 60, PICK_R = 30;
-function dropCoin(x, y, v){ pickCoin({x, y, v}); }   // 원래처럼 처치하는 순간 골드가 들어옴
-function pickCoin(c){ S.gold += c.v; dq('goldget', c.v); num(c.x, c.y - 16, '+' + fmt(c.v), '#ffd24a'); for (let i = 0; i < 2; i++) fx.push({k:'coin', x:c.x, y:c.y - 6, vx:rnd(-40, 40), vy:rnd(-90, -50), t:0}); snd('coin'); }
+function dropCoin(x, y, v, big){ pickCoin({x, y, v, big}); }   // 처치하는 순간 골드가 들어오고, 동전이 튀어 올랐다가 위쪽 골드 칸으로 날아감
+let GT = {x:376, y:-48}, gpT = 0;
+function goldTarget(){ try { const ic = $('cGold').previousElementSibling.getBoundingClientRect(), r = cv.getBoundingClientRect(); if (r.width) GT = {x:(ic.left + ic.width/2 - r.left)/r.width*W, y:(ic.top + ic.height/2 - r.top)/r.height*FH}; } catch(e){} }
+function gpulse(){ const now = performance.now(); if (now - gpT < 80) return; gpT = now; snd('coin'); const el = $('cGold'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function pickCoin(c){ S.gold += c.v; dq('goldget', c.v); num(c.x, c.y - 16, '+' + fmt(c.v), '#ffd24a'); const n = c.big ? 6 : c.v > 500 ? 3 : 2;
+  if (fx.length < 240) for (let i = 0; i < n; i++) fx.push({k:'coin', x:c.x, y:c.y - 8, vx:rnd(-80, 80), vy:rnd(-280, -190), gy:c.y + rnd(2, 14), t:0, T:.42 + i*.05 + rnd(0, .06), ph:rnd(0, 6), first:i === 0}); else snd('coin'); }
 function pickChest(c){ const r = openChest(c); num(c.x, c.y - 24, r || '아이템 획득', '#ffd86a', 1); snd('coin'); }
 function collectAt(x, y){ let n = 0; B.coins = B.coins.filter(c => { if (Math.hypot(c.x - x, c.y - y) < PICK_R){ pickCoin(c); n++; return false; } return true; });
   B.chests = B.chests.filter(c => { if (Math.hypot(c.x - x, c.y - y - 10) < PICK_R){ pickChest(c); n++; return false; } return true; }); return n; }
@@ -422,7 +426,8 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   // 투사체
   for (const p of B.proj){ p.t += dt; if (p.kind === 'none'){ if (p.t >= p.d){ p.dead = true; p.fn(); } continue; } const k = Math.min(1, p.t/p.d), tx = p.tg.x, ty = p.tg.y - 18; p.x = p.sx + (tx - p.sx)*k; p.y = p.sy + (ty - p.sy)*k - Math.sin(k*Math.PI)*(p.kind === 'arrow' ? 18 : 8); p.a = Math.atan2(ty - p.sy, tx - p.sx); if (k >= 1){ p.dead = true; if (!p.tg.dead || p.kind === 'big') p.fn(); fx.push({k:'hit', x:tx, y:ty, t:0, c:p.kind === 'magic' || p.kind === 'big' ? '#c890ff' : p.kind === 'holy' ? '#fff3a0' : '#ffe9c0'}); } }
   B.proj = B.proj.filter(p => !p.dead); for (const e of B.ents) if (e.kind === 'mob' && e.dead){ e.fade -= dt*2.5; if (e.fade <= 0) e.gone = true; } else if (e.kind === 'summon' && e.dead) e.gone = true; B.ents = B.ents.filter(e => !e.gone);
-  for (const f of fx){ f.t += dt; if (f.k === 'coin'){ f.vy += 260*dt; f.x += f.vx*dt; f.y += f.vy*dt; } } fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? .55 : f.k === 'ring' ? .45 : f.k === 'spr' ? f.d : f.k === 'orbit' ? 4 : f.k === 'beam' ? .35 : .25));
+  for (const f of fx){ f.t += dt; if (f.k === 'coin'){ if (f.t < f.T){ f.vy += 700*dt; f.x += f.vx*dt; f.y += f.vy*dt; if (f.y > f.gy && f.vy > 0){ f.y = f.gy; f.vy *= -.35; f.vx *= .5; } }
+      else { if (f.sx === undefined){ f.sx = f.x; f.sy = f.y; } const p = Math.min(1, (f.t - f.T)/.38), e = p*p; f.x = f.sx + (GT.x - f.sx)*e; f.y = f.sy + (GT.y - f.sy)*e - Math.sin(p*Math.PI)*30; if (p >= 1 && !f.done){ f.done = 1; if (f.first) gpulse(); } } } } fx = fx.filter(f => f.t < (f.k === 'num' ? .8 : f.k === 'coin' ? f.T + .39 : f.k === 'ring' ? .45 : f.k === 'spr' ? f.d : f.k === 'orbit' ? 4 : f.k === 'beam' ? .35 : .25));
   for (const c of B.chests) c.t += dt; for (const c of B.coins) c.t += dt;
   for (const e of B.ents) if (e.kind === 'unit'){ e.dps = e.dps.filter(x => B.t - x[0] < 5); const v = e.dps.reduce((a, x) => a + x[1], 0)/5; e.u.an.cur = v; if (v > e.u.an.best) e.u.an.best = v; }
   if (S.eth > ethMax()) S.eth = ethMax();
@@ -503,7 +508,7 @@ function render(){ g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = f
     if (f.k === 'beam'){ g.globalAlpha = 1 - f.t/.35; g.strokeStyle = f.c; g.lineWidth = 10; g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(f.x + Math.cos(f.a)*f.L, f.y + Math.sin(f.a)*f.L); g.stroke(); g.globalAlpha = 1; }
     if (f.k === 'orbit' && !f.e.dead){ for (let i = 0; i < f.n; i++){ const a = f.t*8 + i*Math.PI*2/f.n; g.fillStyle = '#e8e8f0'; g.fillRect(f.e.x + Math.cos(a)*50 - 3, f.e.y - 16 + Math.sin(a)*22 - 3, 6, 6); } }
     if (f.k === 'hit'){ const k = f.t/.25; g.globalAlpha = 1 - k; g.fillStyle = f.c; for (let i = 0; i < 5; i++){ const a = i*1.26 + f.x; g.fillRect(f.x + Math.cos(a)*k*12 - 1, f.y + Math.sin(a)*k*10 - 1, 3, 3); } g.globalAlpha = 1; }
-    if (f.k === 'coin'){ g.globalAlpha = 1 - f.t/.55; g.fillStyle = '#ffd24a'; g.fillRect(f.x - 2, f.y - 2, 4, 4); g.globalAlpha = 1; } }
+    if (f.k === 'coin'){ const z = f.t < f.T ? 18 : 18 - 6*Math.min(1, (f.t - f.T)/.38), sx = Math.max(.2, Math.abs(Math.cos(f.t*11 + f.ph))); g.save(); g.translate(f.x, f.y); g.scale(sx, 1); g.drawImage(IMG.ui_icons20, 280, 0, 20, 20, -z/2, -z/2, z, z); g.restore(); } }
   if (B.ship) drawShip(B.ship); if (B.glShip) drawShip(B.glShip, 1);
   for (const f of fx) if (f.k === 'num'){ const k = f.t/.8; g.globalAlpha = k < .7 ? 1 : (1 - k)/.3; txt(f.s, f.x, f.y - k*22, (f.big ? 'bold italic 16px' : 'bold 12px') + ' sans-serif', f.c); g.globalAlpha = 1; }
   if (flashT > 0){ g.fillStyle = 'rgba(255,240,220,' + flashT*.6 + ')'; g.fillRect(0, 0, W, FH); } }
@@ -743,7 +748,7 @@ function frame(ts){ requestAnimationFrame(frame); const dt = Math.min(.05, (ts -
   render(); hudT -= dt; if (hudT <= 0){ hudT = .1; hud(); } liveT -= dt; if (liveT <= 0){ liveT = .5; if (PN) live(); if (PN === 'det' && DT === 'an') draw(); } saveT -= dt; if (saveT <= 0){ saveT = 5; save(); } }
 function fit(){ let s = innerWidth/540, H = innerHeight/s; if (H < 860){ s = innerHeight/860; H = 860; } H = Math.min(1170, Math.floor(H)); const a = $('app');
   a.style.transform = 'scale(' + s + ')'; a.style.height = H + 'px'; a.style.left = (innerWidth - 540*s)/2 + 'px'; a.style.top = Math.max(0, (innerHeight - H*s)/2) + 'px';
-  const fh = H - 66 - 64; if (fh !== FH){ FH = fh; $('field').style.height = FH + 'px'; cv.style.height = FH + 'px'; cv.height = FH*2; $('panel').style.height = (H - 36) + 'px'; g.imageSmoothingEnabled = false; } TW.y = FH - 140; }
+  const fh = H - 66 - 64; if (fh !== FH){ FH = fh; $('field').style.height = FH + 'px'; cv.style.height = FH + 'px'; cv.height = FH*2; $('panel').style.height = (H - 36) + 'px'; g.imageSmoothingEnabled = false; } TW.y = FH - 140; goldTarget(); }
 addEventListener('resize', fit); fit();
 document.addEventListener('pointerdown', () => { if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); loadSfx(); } catch(e){} } }, {once:true});
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
