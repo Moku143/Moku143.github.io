@@ -265,12 +265,34 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .tn .eqn{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;border-radius:10px;background:#e8b050;color:#1a1008;font-size:11px;font-weight:800;line-height:20px;text-align:center;padding:0 4px}
 .tn .st{position:absolute;left:-5px;top:-7px;font-size:13px;color:#7fd0ff;text-shadow:0 1px 2px #000}
 #cGold.pop{animation:gpop .22s ease-out}@keyframes gpop{40%{transform:scale(1.1);color:#fff;border-color:#ffd24a}}
+
+/* ── 전생 각인 · 모집 게시판 · 특급 모집 ── */
+.trs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:6px 0}
+.trc{min-height:46px;border-radius:8px;border:1px solid var(--rc,#3a3742);background:linear-gradient(#1d1a22,#131117);font-size:11px;line-height:1.25;padding:3px 2px;color:#eee;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.trc small{font-size:10px;color:var(--rc,#777);font-weight:700}
+.trc.lk{border-style:dashed;border-color:#2e2b35;color:#5e5868}.trc.lk small{color:#5e5868;font-weight:400}
+.trcmp{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 4px;text-align:center}.trcmp div{flex:1;padding:10px 6px;border:1px solid #34313c;border-radius:10px;background:#141218;font-size:15px}.trcmp small{display:block;color:#8a8494;font-size:12px;margin-bottom:4px}.trcmp span{color:#8a8494}
+.oddl{float:right;font-size:12px;color:#9ad0ff;font-weight:400}
+.brd{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.bc{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;border-radius:10px;border:1.5px solid var(--gc);background:linear-gradient(#1c1a22,#121116)}
+.bc img{width:96px;height:96px;border-radius:8px;object-fit:cover;object-position:50% 20%}
+.bc .bg{position:absolute;left:8px;top:8px;font-size:15px;font-weight:800;font-style:italic;color:var(--gc);text-shadow:0 1px 2px #000,0 0 4px #000}
+.bc b{font-size:14px}.bc small{line-height:1}
+.bc .btn{width:100%;height:44px;flex-direction:column;gap:0;font-size:11px;padding:0;margin-top:3px}.bc .btn b{font-size:13px}
+.bc.done{opacity:.45}
+.brf{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 4px;font-size:13px;color:#aaa}.brf b{color:#fff}.brf .btn{height:34px;font-size:13px}
+.elt{display:flex;align-items:center;gap:6px;padding:8px;border:1px solid #3a2e36;border-radius:10px;background:linear-gradient(#22161a,#140f12)}
+.elt>div{flex:1}.elt>div b{display:block;font-size:15px}.elt>div small{font-size:12px;color:#c8a0a8}
+.elt .btn{width:92px;height:50px;flex-direction:column;gap:0;font-size:12px;padding:0}.elt .btn b{font-size:14px}
+.oddsbox{font-size:13px;max-height:600px;overflow-y:auto}.oddsbox>b{display:block;margin:10px 0 4px;color:#ffe08a}
+.odds{width:100%;border-collapse:collapse;margin:4px 0}.odds th,.odds td{border:1px solid #2e2b35;padding:3px 4px;text-align:center;font-size:12px}.odds th{background:#1a1820;color:#bbb;font-weight:400}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="top">
     <div class="cur"><i class="ic" style="--i:13"></i><b class="num" id="cCry" style="color:#7fd0ff">0</b></div>
+    <div class="cur"><i class="ic" style="--i:15"></i><b class="num" id="cSoul" style="color:#d6a8ff">0</b></div>
     <div class="cur"><i class="ic" style="--i:12"></i><b class="num" id="cOrb" style="color:#ff9a4a">0</b></div>
     <div class="cur"><i class="ic" style="--i:14"></i><b class="num" id="cGold" style="color:#ffd24a">0</b></div>
   </div>
