@@ -122,7 +122,6 @@ function pickT(e, mode){ let L = foesOf(e); if (!L.length) return null; const tt
 // ── 피해 계산 (6장). 순서: 맞는 쪽 패시브 → 굴림 0.7~1.3 → 배수 → 치명 → 저체력 피격 → 방어값·비율 보정 → 막기 → 회피 → 감소율 → 고정 차감 → 방어 상승 절반
 function calcDmg(src, tgt, base, o){ o = o || {}; const t = o.type !== undefined && o.type >= 0 ? o.type : src.S.t, tp = tgt.S.pas;
   if (has(tgt, 'freeze')) return 0;                                                        // 빙결 중에는 피격도 안 됨
-  if (tgt.kind === 'ore') return ri(1, 4);                                                   // 광석은 한 번에 1~4
   if (o.ign) return Math.max(1, Math.round(o.noRoll ? base : base*rnd(.7, 1.3)));          // 방어 무시(전역·지속 피해)
   if ((t === 1 && tp.has('p_nomagic')) || (t === 2 && tp.has('p_noarrow')) || (t === 3 && tp.has('p_nocannon')) || (o.quake && tp.has('p_noquake'))) return 1;
   if (tp.has('p_lowdodge')){ const r = tgt.hp/tgt.mhp; if (Math.random() < (r <= .05 ? .25 : r <= .3 ? .1 : r <= .5 ? .05 : 0)) return 0; }
@@ -292,7 +291,7 @@ function glHolders(id){ return B.ents.filter(e => e.kind === 'unit' && !e.dead &
 const glRate = n => 100*(1 + .25*Math.min(4, Math.max(0, n - 1)));
 function glHit(src, x, base, H, o){ const d = hit(src, x, base, Object.assign({ign:1, skill:1}, o || {})); if (x.m){ const b = x.m.exp + x.S.ratio*x.lv/8, v = Math.max(1, b*Math.min(1, d/x.mhp)); H.forEach(h => gainExp(h.u, v)); } return d; }
 function glCast(id){ const k = SK[id], H = glHolders(id); if (!H.length || (B.gl[id] || 0) < k.cd || S.eth < k.eth) return; S.eth -= k.eth; dq('ethuse', k.eth); dq('gluse', 1); B.gl[id] = 0; const src = H.reduce((a, b) => b.S.at > a.S.at ? b : a);
-  band(k.n, '', 1); snd('boom'); flashT = .4; const M = () => B.ents.filter(x => x.side === 1 && !x.dead && x.kind !== 'ore');
+  band(k.n, '', 1); snd('boom'); flashT = .4; const M = () => B.ents.filter(x => x.side === 1 && !x.dead && (x.kind !== 'ore' || B.mode === 'mine'));
   if (k.rev){ B.ents.filter(x => x.kind === 'unit' && x.dead).forEach(x => reviveEnt(x, x.x, x.y)); return; }
   if (k.ship){ B.glShip = {t:100, k:0, src, H, base:src.S.at*k.m, x:-80, y:rnd(110, 200)}; return; }
   const n = k.hits ? ri(k.hits[0], k.hits[1]) : 1, per = k.per ? k.m/k.per : k.m;
@@ -313,11 +312,13 @@ const dunLeft = k => { const d = S.dun[k]; if (d.n >= DUN_MAX) return 0; return 
 const hms = ms => { const s = Math.ceil(ms/1000); return Math.floor(s/3600) + ':' + String(Math.floor(s/60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 // 기준: 가장 멀리 깬 스테이지의 마지막 웨이브(레벨·보상 기준 C)와 그 근처의 스테이지 보스
 function dunBase(){ const gi = clamp(S.top - 1, 0, STAGES.length - 2), st = STAGES[gi], w = st.waves[st.waves.length - 1]; let bs = st; for (let i = gi; i >= 0 && !bs.boss; i--) bs = STAGES[i]; if (!bs.boss) bs = STAGES.find(s => s.boss); return {st, w, boss:bs.boss}; }
-// 광산: 광석 30~40개, 체력 40(평균 16번), 칠 때마다 판정. 오브 광석 1/11 → 오브 C × 0.6~6.5, 크리스탈 광석 1/15 → 크리스탈 2~6, P27·탑승이면 한 번 더
-function mineHit(src, o, d){ o.hp -= d; o.hitT = .1; const C = B.d.C, crys = o.k === 'ore1', P = (src.S && src.S.pas.has('p_mine')) || has(src, 'mech'), rolls = 1 + (P && oneIn(crys ? 7 : 5) ? 1 : 0);
-  for (let i = 0; i < rolls; i++){ if (crys){ if (Math.floor(Math.random()*17) < 10){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(15)){ const v = ri(2, 6)*tk(); S.crystal += v; num(o.x, o.y - 46, '크리스탈 +' + v, '#7fd0ff', 1); } }
-    else { if (Math.floor(Math.random()*13) < 6){ const v = ri(7, 12); S.eth += v; num(o.x, o.y - 30, '에테르 +' + v, '#ff8ad8'); } if (oneIn(11)){ const v = Math.round(C*rnd(.6, 6.5))*tk(); S.orb += v; dq('orbget', v); num(o.x, o.y - 46, '오브 +' + fmtc(v), '#ff9a4a', 1); } } }
-  if (o.hp <= 0){ o.dead = true; o.gone = true; sprFx('fx_boom', o.x, o.y - 16, 12, 128, 128, .4, .6, 0); if (!B.ents.some(x => x.kind === 'ore' && !x.dead && x !== o)) dungeonWin(); } }
+// 광산 (우리 방식): 60초 동안 광맥에 넣은 피해를 모아 보상으로 바꾼다. 강한 만큼 받는다. 채광 패시브(P27)·기계 탑승은 피해 1.5배로 셈
+const MINE_T = 60;
+function mineHit(src, o, d){ o.hitT = .1; const k = (src.S && src.S.pas.has('p_mine')) || has(src, 'mech') ? 1.5 : 1; B.mineDmg += d*k; if (Math.floor(Math.random()*13) < 6){ S.eth += ri(7, 12); } }
+function mineReward(D){ return {orb:Math.round(D/MINE_ORB)*tk(), gold:Math.round(D/MINE_GOLD)*tk(), cry:Math.floor(MINE_CRY*Math.log10(1 + D))*tk()}; }
+let MINE_ORB = 50, MINE_GOLD = 5, MINE_CRY = 5;   // 비율은 우리가 정함 (지역별 실측 후)
+function mineEnd(){ if (B.phase !== 'fight') return; const D = Math.round(B.mineDmg), r = mineReward(D); S.orb += r.orb; S.gold += r.gold; S.crystal += r.cry; dq('orbget', r.orb); dq('goldget', r.gold); save();
+  endDungeon('채굴 끝 · 피해 ' + fmt(D)); pop('<h3>광산 결과</h3><p style="text-align:center">60초 동안 넣은 피해 <b>' + fmtc(D) + '</b><br>오브 +' + fmtc(r.orb) + ' · 골드 +' + fmt(r.gold) + ' · 크리스탈 +' + r.cry + '</p><p class="gray" style="text-align:center">오브 = 피해 ÷ ' + MINE_ORB + ', 골드 = 피해 ÷ ' + MINE_GOLD + ', 크리스탈 = ' + MINE_CRY + ' × log10(피해)</p><div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); }
 // 토벌 단계 (우리 방식): 웨이브 3,847개를 20개 간격으로 끊어 단계를 만든다 (193단계, 웨이브 곡선을 그대로 따라 완만하게 오름).
 // n단계 = (n−1)×20번째 웨이브의 레벨·몬스터·보상 기준 C. 정예 보스 = 그 스테이지(없으면 가까운 앞쪽) 일반 보스 종류, 레벨 = 웨이브 레벨 × 1.5, 체력 ×20.
 // 193단계를 넘으면 단계마다 레벨 +240, C +220 (반복 지역 증가량을 20웨이브로 나눈 값)
@@ -336,9 +337,9 @@ function enterDungeon(k){ dunTick(); if (S.top < DUN_OPEN) return toast('지역 
   if (k === 'raid'){ const t = S.raidTier + 1, d = raidTier(t); newField('raid'); B.raidT = t; B.timer = 600; B.gl = {}; B.d = {lv:d.lv, C:d.C, mobs:d.mobs}; B.cnt = 120; B.spawned = 0; setPortals();
     const e = mkMob(d.boss[0], d.boss[1], W/2, Math.max(90, TW.y - PX(1000)), {boss:1, elite:1}); e.mhp = e.hp = Math.round(e.hp*20); B.ents.push(e);
     band('토벌 ' + t + '단계: 정예 ' + e.m.n, '10분 안에 쓰러뜨리세요 · Lv.' + fmtc(d.boss[1]), 2.2); snd('roar'); }
-  else { const {w} = dunBase(); newField('mine'); B.timer = 600; B.gl = {}; B.d = {lv:w.lv, C:w.C}; const n = ri(30, 40);
-    for (let j = 0; j < n; j++){ const crys = oneIn(5); B.ents.push({id:eid++, side:1, kind:'ore', x:rnd(30, W - 30), y:rnd(90, TW.y - 20), hp:40, mhp:40, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set()}, bf:{}, dead:false, hitT:0, t:0, k:crys ? 'ore1' : 'ore0'}); }
-    band('광산', '광석 ' + n + '개 · 한 번 칠 때마다 1~4', 2); }
+  else { const {w} = dunBase(); newField('mine'); B.timer = MINE_T; B.gl = {}; B.d = {lv:w.lv, C:w.C}; B.mineDmg = 0;
+    for (let j = 0; j < 6; j++) B.ents.push({id:eid++, side:1, kind:'ore', x:W/2 + (j % 3 - 1)*130, y:TW.y - 120 - Math.floor(j/3)*110, hp:1e15, mhp:1e15, S:{df:[0, 0, 0, 0], ratio:1, pas:new Set(), spd:0}, bf:{}, dead:false, hitT:0, t:0, k:j % 3 === 1 ? 'ore1' : 'ore0'});
+    band('광산', '60초 동안 광맥을 때리세요 · 넣은 피해만큼 보상', 2); }
   save(); }
 // 소탕: 입장 횟수 1회로 깬 최고 단계 보상을 바로 받음
 window.raidSweep = () => { dunTick(); const t = S.raidTier; if (t < 1) return toast('먼저 1단계를 도전해서 깨세요'); if (S.dun.raid.n <= 0) return toast('다음 충전까지 ' + hms(dunLeft('raid')));
@@ -384,7 +385,7 @@ function step(dt){ if (!B) return; B.t += dt; bandT -= dt; if (bandT <= 0) $('ba
   // 컨디션: 10분마다 +1, 오를 때 체력을 채움
   while (Date.now() - S.condT >= 600000){ S.condT += 600000; S.units.forEach(u => { if (u.cond < 10){ u.cond++; const e = B.ents.find(x => x.u === u && x.kind === 'unit'); if (e){ refreshEnt(e); if (!e.dead) e.hp = e.mhp; } } }); }
   if (S.dq.day !== day()) dqRoll(); if ((B.dunT = (B.dunT || 0) - dt) <= 0){ B.dunT = 1; dunTick(); }
-  if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0) dunFail('시간 끝'); }
+  if (B.timer !== undefined && B.phase === 'fight'){ B.timer -= dt; if (B.timer <= 0){ if (B.mode === 'mine') mineEnd(); else dunFail('시간 끝'); } }
   // 생성 (1초마다)
   if (B.phase === 'fight' && B.d && B.mode !== 'mine' && B.spawned < B.cnt){ B.spT -= dt; if (B.spT <= 0){ B.spT += 1; spawnTick(); } }
   for (const p of B.portals) p.a = B.spawned < B.cnt ? Math.min(1, p.a + dt*3) : Math.max(0, p.a - dt*.6);
@@ -457,7 +458,7 @@ function bars(e, w, yo){ const X = Math.round(e.x), Y = Math.round(e.y) - yo, r 
 function drawEnt(e){ const X = Math.round(e.x), Y = Math.round(e.y);
   if (e.kind === 'unit'){ if (e.charmed){ g.strokeStyle = '#ff8ad8'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, 15, 5, 0, 0, 7); g.stroke(); } if (e.shd > 0){ g.strokeStyle = '#9ad0ff'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y - 16, 18, 22, 0, 0, 7); g.stroke(); } if (has(e, 'mech')){ tile('mech', X - 26, Y - 54, 52); } drawUnitSpr(e.u.cls, e); if (!e.dead) bars(e, 24, 48); return; }
   if (e.kind === 'summon'){ if (e.sum === 'clone') drawUnitSpr(e.cls, e, .65); else { const s = e.sum === 'golem' ? 40 : 34; g.fillStyle = '#0008'; g.beginPath(); g.ellipse(X, Y, 11, 4, 0, 0, 7); g.fill(); tile(e.sum, X - s/2, Y - s + 4 - (e.st === 'walk' ? Math.abs(Math.sin(e.t*9))*2 : 0), s); } if (!e.dead) bars(e, 20, 44); return; }
-  if (e.kind === 'ore'){ const s = 44; tile(e.k, X - s/2, Y - s + 6, s, e.hitT > 0); g.fillStyle = '#000a'; g.fillRect(X - 16, Y - s, 32, 4); g.fillStyle = '#7fd0ff'; g.fillRect(X - 15, Y - s + 1, 30*e.hp/e.mhp, 2); return; }
+  if (e.kind === 'ore'){ const s = 64; tile(e.k, X - s/2, Y - s + 8, s, e.hitT > 0); return; }
   const sc = e.m.giant ? 3.6 : e.boss ? 2.2 : e.m.id === 'M51' || e.m.id === 'M52' ? .9 : MON.indexOf(e.m) >= 24 ? 1.6 : 1.25, s = 32*sc*(e.dead ? .6 + .4*e.fade : 1), hop = e.st === 'walk' ? Math.abs(Math.sin(e.t*9))*3 : 0, lunge = e.atkT > 0 ? 5*Math.sin(e.atkT/.25*Math.PI) : 0, rise = Math.min(1, (e.born || 0)/.35 + (e.boss ? 1 : 0));
   g.globalAlpha = e.dead ? Math.max(0, e.fade) : rise; g.fillStyle = '#0008'; g.beginPath(); g.ellipse(X, Y, 13*sc/1.25, 4.5*sc/1.25, 0, 0, 7); g.fill();
   if (e.side === 0 && !e.charmed){ g.strokeStyle = '#6ab8ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(X, Y, 13, 4.5, 0, 0, 7); g.stroke(); }
@@ -505,8 +506,8 @@ addEventListener('pointerup', () => rubbing = false); addEventListener('pointerc
 // ───────── 화면 위 정보 ─────────
 function hud(){ $('cCry').textContent = fmtc(S.crystal); $('cOrb').textContent = fmt(S.orb); $('cGold').textContent = fmt(S.gold); if (!B) return;
   if (B.mode === 'stage'){ const st = cur(); $('sName').textContent = stageName(st) + (st.endless ? ' ·' + (S.loop + 1) : ''); $('sWave').textContent = (S.wave + 1) + '/' + st.waves.length; $('sMob').textContent = Math.max(0, B.cnt - B.killed) + '/' + B.cnt; }
-  else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 ' + B.raidT + '단계'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? B.ents.filter(x => x.kind === 'ore' && !x.dead).length + '광석' : alive(1).length + ''; }
-  const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; dt.textContent = Math.floor(B.timer/60) + ':' + String(Math.floor(B.timer % 60)).padStart(2, '0'); } else dt.style.display = 'none';
+  else { $('sName').textContent = B.mode === 'mine' ? '광산 던전' : '토벌 ' + B.raidT + '단계'; $('sWave').textContent = '-'; $('sMob').textContent = B.mode === 'mine' ? fmt(B.mineDmg || 0) : alive(1).length + ''; }
+  const dt = $('dtimer'); if (B.timer !== undefined){ dt.style.display = 'block'; const tm = Math.max(0, B.timer); dt.textContent = Math.floor(tm/60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); } else dt.style.display = 'none';
   $('ethV').textContent = fmtc(S.eth) + ' / ' + fmtc(ethMax()); $('ethBar').style.width = S.eth/ethMax()*100 + '%';
   const P = party(); $('pCnt').textContent = P.length + '/' + PARTY_MAX;
   const pl = $('plist'), key = P.map(u => u.id + ':' + u.cls).join(); if (pl.dataset.k !== key){ pl.dataset.k = key; pl.innerHTML = P.map(u => '<div class="pr" data-u="' + u.id + '"><div class="pp"><img src="' + PORT[u.cls] + '" alt=""><div class="sk"></div><small></small></div><div class="hp"><span></span><u><i></i></u></div></div>').join(''); }
@@ -686,7 +687,7 @@ $('bExit').onclick = () => { if (B && B.mode !== 'stage') return pop('<h3>던전
   pop(h + '<div class="row"><button class="btn" onclick="shut()">닫기</button></div>'); };
 window.goStage = gi => { shut(); S.loop = 0; startStage(gi); save(); };
 window.porterUp = () => { if (S.porter >= PORTER_MAX || S.gold < porterCost()) return; S.gold -= porterCost(); S.porter++; snd('up'); save(); draw(); };
-function dunInfo(k){ const {w} = dunBase(); return '광석 30~40개를 10분 안에 캡니다. 칠 때마다 오브(1/11, 약 ' + fmtc(Math.round(w.C*3.55)) + ')·크리스탈(1/15, 2~6)·에테르.'; }
+function dunInfo(k){ return '60초 동안 광맥 6개를 때립니다. 넣은 피해만큼 보상을 받습니다.<br>오브 = 피해 ÷ ' + MINE_ORB + ' · 골드 = 피해 ÷ ' + MINE_GOLD + ' · 크리스탈 = ' + MINE_CRY + ' × log10(피해)'; }
 const raidLine = t => { const d = raidTier(t), C = d.C; return MOB(d.boss[0]).n + ' 정예 Lv.' + fmtc(d.boss[1]) + ' · 골드 약 ' + fmt(5*120*C*1.1 + 120*d.mobs.reduce((a, k) => a + MOB(k).ratio, 0)/d.mobs.length*C*1.05) + ' · 오브 약 ' + fmtc(Math.round(66*C)) + ' · 크리스탈 50~400 · 상자 3'; };
 window.dunTap = k => { dunTick(); const n = S.dun[k].n, left = '남은 입장 ' + n + '/' + DUN_MAX + (n < DUN_MAX ? ' · 다음 충전 ' + hms(dunLeft(k)) : '') + ' · 8시간마다 1회 충전';
   if (k === 'raid'){ const t = S.raidTier;
