@@ -36,7 +36,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #eth .lab{position:absolute;left:8px;top:2px;display:flex;align-items:center;gap:6px}
 #eth .gem{width:34px;height:22px;background:linear-gradient(120deg,#ffae5a,#a8401a);clip-path:polygon(20% 0,100% 0,80% 100%,0 100%);font-size:11px;line-height:22px;text-align:center;font-weight:800;color:#fff}
 #eth b{font-size:22px;color:#ffa060;text-shadow:0 2px 0 #000}
-#party{position:absolute;left:6px;top:42px;width:150px;pointer-events:none}
+#party{position:absolute;left:6px;top:8px;width:150px;pointer-events:none}
 #tix{pointer-events:auto;margin-top:10px;display:flex;flex-direction:column;gap:4px}
 #tix button{display:flex;flex-direction:column;align-items:flex-start;background:none;border:0;padding:0;color:#ffd86a;font-size:11px;font-weight:700;text-shadow:0 1px 0 #000,0 0 3px #000;cursor:pointer}
 #tix .hx{width:44px;height:44px;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);border:0}
@@ -304,7 +304,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   </div>
   <div id="field">
     <canvas id="cv" width="1080" height="1660"></canvas>
-    <div id="eth"><div class="bar"><i id="ethBar"></i></div><div class="lab"><span class="gem">전의</span><b class="num" id="ethV">0 / 500</b></div></div>
     <div id="party"><div class="pt">출전 유닛 <span id="pCnt"></span></div><div id="plist"></div><div id="tix"></div></div>
     <div id="rbar"><button id="bPause" aria-label="일시정지">❚❚</button><button id="bSet" aria-label="설정">⚙</button><button id="bLog" aria-label="전투 기록">≡</button><button id="bSpd" aria-label="배속">x1</button></div>
     <button id="bChest" aria-label="아이템 상자 모두 줍기"><i class="dc"></i><b id="chN">0</b><span>상자 모두 줍기</span></button>
